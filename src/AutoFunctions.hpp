@@ -13,4 +13,5 @@ void ClawAuto(bool state);
 void zeroLift(int speed, int torque, bool brake);
 void spinToggle(int speed, int torque, int time, bool brake);
 
+
 #endif // AUTOFUNCTIONS_HPP

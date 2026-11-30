@@ -36,17 +36,16 @@ bool SP;
 bool EXIT;
 void pre_auton(void)
 {
-  // Claw.set(true);
   EXIT = false;
-  Claw.set(false);
   AutoSelectorVal = 0;
   chainbar.resetPosition();
   liftL.resetPosition();
   liftR.resetPosition();
+  Toggle.resetPosition();
   SP = false;
   // Initializing Robot Configuration. DO NOT REMOVE!
   vexcodeInit();
-  Gyro.calibrate();
+  Gyro.calibrate(); // keep robot still in its start position while this runs (~2 s)
 
   // Ensure Robot Launch Position is set before auto proceeds, once plugged into field control,
   // start program and do not temper bot under all circumstances
@@ -57,15 +56,16 @@ void pre_auton(void)
 
   // Print precautionary message
   Brain.Screen.drawRectangle(0, 0, 500, 500);
-
+  pToggle.set(true);
   Brain.Screen.setFont(monoXL);
   Brain.Screen.setPenColor("#39FF14");
   Brain.Screen.setCursor(2, 10);
   Brain.Screen.print("FLIR TIMEOUT");
 
+
   waitUntil(!Gyro.isCalibrating());
 
-  Zeroing(true, true);
+  Zeroing(true, false); // don't reset heading here: this can run after the auto has set its start heading
   DisplayAutoSelector();
   DisplayWords();
 
@@ -116,7 +116,7 @@ void pre_auton(void)
     Brain.Screen.setCursor(3, 10);
     Brain.Screen.print("CENTRE TOGGLE");
     Brain.Screen.setCursor(4, 10);
-    Brain.Screen.print("3 PIN");
+    Brain.Screen.print("CLOSE SIDE");
     Brain.Screen.setFont(monoM);
     Brain.Screen.setFillColor("#39FF14");
   }
@@ -130,7 +130,7 @@ void pre_auton(void)
     Brain.Screen.setCursor(3, 10);
     Brain.Screen.print("CENTRE TOGGLE");
     Brain.Screen.setCursor(4, 10);
-    Brain.Screen.print("2 PIN");
+    Brain.Screen.print("FAR SIDE");
     Brain.Screen.setFont(monoM);
     Brain.Screen.setFillColor("#39FF14");
   }
@@ -157,10 +157,39 @@ void pre_auton(void)
 /*  You must modify the code to add your own robot specific commands here.   */
 /*---------------------------------------------------------------------------*/
 
+// Shows live heading and odometry wheel position on the Brain screen while autonomous runs
+int AutoDisplayTask(void)
+{
+  Brain.Screen.clearScreen();
+  Brain.Screen.setFont(monoM);
+  Brain.Screen.setPenColor(white);
+  Brain.Screen.setFillColor(black);
+
+  int updates = 0;
+  while (true) // keep running for the whole auto (and after), so the readout never freezes
+  {
+    Brain.Screen.clearLine(1);
+    Brain.Screen.setCursor(1, 1);
+    Brain.Screen.print("Heading (theta): %.1f deg", Gyro.heading(degrees));
+
+    Brain.Screen.clearLine(2);
+    Brain.Screen.setCursor(2, 1);
+    Brain.Screen.print("Odom wheel: %.1f deg", odomWheel.position(degrees));
+
+    // Diagnostics: the update counter should keep climbing; Gyro should say "connected"
+    Brain.Screen.clearLine(3);
+    Brain.Screen.setCursor(3, 1);
+    Brain.Screen.print("Updates: %d  Gyro: %s", ++updates, Gyro.installed() ? "connected" : "NOT FOUND");
+
+    wait(100, msec);
+  }
+  return 0;
+}
+
 void autonomous(void)
 
-
 {
+  task autoDisplay = task(AutoDisplayTask); // live heading + odom wheel readout on the Brain
 
   // PID Straight and turn arguments:
   //  MoveEncoderPID(TestPara, motor speed, encoder travel distance (inches), time to full speed(sec), relative heading(to starting position), braking?)
@@ -173,23 +202,34 @@ void autonomous(void)
 
   // can start editing if nessary
   // Put Auto route function into if statements to use autoselector
-  if (!EXIT)
-  {
-    EXIT = true;
-    AutoSelectorVal = 1;
-  }
 
-  //comment thhis out later
+  // if (!EXIT)
+  // {
+  //   EXIT = true;
+  //   AutoSelectorVal = 2;
+  // }
+
+  // comment thhis out later
+  Claw.set(false);
+  pToggle.set(true);
 
   if (AutoSelectorVal == 1) // double toggle
   {
 
     auton1();
+    //       while (AutoSelectorVal == 1){
+    //   chainbar.spin(forward, 7, velocityUnits::pct);
+    // }
+
+  
   }
 
   if (AutoSelectorVal == 2) // awp mid steal
   {
     auton2();
+      while (AutoSelectorVal == 2){
+      chainbar.spin(forward, 5, velocityUnits::pct);
+    }
   }
 
   // MoveTimePID(TestPara, -100, 0.5,0.1,-40,true);//score 2nd triball
@@ -209,6 +249,22 @@ bool tipActive = false;
 bool antiTipEnabled = false;
 bool wasLeftPressed = false;
 int tipDirection = 0; // +1 = tipped forward, -1 = tipped backward, 0 = not tipping
+bool chainbarHigh = false; 
+
+
+// Controller Button Assignments
+
+// ButtonUp = Toggle Anti-Tip
+// ButtonRight = Toggle Claw
+// ButtonLeft = Toggle Colour Toggle
+// ButtonRight = Cycle Colour Selector
+// ButtonX = Chainbar to High
+// ButtonY = Chainbar to Zero
+// ButtonA = Pull Toggle
+// ButtonR2 = Lift to matchloading position
+// ButtonR1 = Spin Colour Toggle
+// ButtonL1 = Lift Up
+// ButtonL2 = Lift Down
 
 int DriveTask(void)
 {
@@ -295,8 +351,24 @@ int DriveTask(void)
   return 0;
 }
 
-// 12 Teeth of Chain = 360 Degrees of Rotation = 2.9 Inches of Linear Travel
+bool clawOpen = false;
 
+void claw(void)
+{
+  clawOpen = !clawOpen;
+  Claw.set(clawOpen);
+}
+
+int ClawTask(void)
+{
+  while (true)
+  {
+    Controller1.ButtonRight.pressed(claw);
+    return 0;
+  }
+}
+
+// 12 Teeth of Chain = 360 Degrees of Rotation = 2.9 Inches of Linear Travel
 int LiftTask(void)
 {
   liftL.setMaxTorque(100, percentUnits::pct);
@@ -304,17 +376,56 @@ int LiftTask(void)
   chainbar.setMaxTorque(100, percentUnits::pct);
   chainbar.setBrake(hold);
 
+  bool chainbarNudging = false; // true while this task is nudging the chainbar down
+
   while (true)
   {
+    // Nudge the chainbar down (forward) only while the lift is going down and is above the ground
+    bool liftRaised = liftL.position(rotationUnits::deg) <= -50 ||
+                      liftR.position(rotationUnits::deg) >= 50;
+    bool liftGoingDown = Controller1.ButtonL2.pressing();
+
+    if (liftGoingDown && liftRaised)
+    {
+      if (!chainbarHigh) {
+        chainbar.spin(forward, 3, percentUnits::pct);
+        chainbarNudging = true;
+      }
+
+    }
+    else if (chainbarNudging)
+    {
+      chainbar.stop(hold); // lift grounded or L2 released: stop the nudge
+      chainbarNudging = false;
+    }
+
+    
+
     if (Controller1.ButtonL1.pressing())
     {
+
       liftL.spin(reverse, 100, percentUnits::pct);
-      liftR.spin(forward, 100, percentUnits::pct); // L2 held: spin forward
+      liftR.spin(forward, 100, percentUnits::pct); // L1 held: lift up
+
+      // Stop the lift if it has reached or exceeded max extension (1500 degrees)
+      // if (liftL.position(rotationUnits::deg) <= -1500 || liftR.position(rotationUnits::deg) >= 1500)
+      // {
+      //   liftL.stop();
+      //   liftR.stop();
+      // }
     }
     else if (Controller1.ButtonL2.pressing())
     {
-      liftL.spin(forward, 100, percentUnits::pct); // L1 held: spin backward
-      liftR.spin(reverse, 100, percentUnits::pct); // L1 held: spin backward
+      if (!clawOpen)
+      {
+        liftL.spin(forward, 50, percentUnits::pct); // L2 held: lift down
+        liftR.spin(reverse, 50, percentUnits::pct); // L2 held: lift down
+      }
+      else
+      {
+        liftL.spin(forward, 90, percentUnits::pct); // L2 held: lift down
+        liftR.spin(reverse, 90, percentUnits::pct); // L2 held: lift down
+      }
     }
     else
     {
@@ -327,88 +438,84 @@ int LiftTask(void)
   return 0;
 }
 
-bool clawToggle = false;
-
-void claw(void)
-{
-  clawToggle = !clawToggle;
-  Claw.set(clawToggle);
-}
-
-int ClawTask(void)
-{
-  while (true)
-  {
-    Controller1.ButtonDown.pressed(claw);
-    return 0;
-  }
-}
-
-//MACROS START HERE 
 
 
-//MACROS END HERE 
+// MACROS START HERE
+
+// MACROS END HERE
 
 void moveChainbarToZero()
 {
-  // chainbar.spinToPosition(0, rotationUnits::deg, 100, velocityUnits::pct, false);
-  chainbar.spinToPosition(0, rotationUnits::deg, 75, velocityUnits::pct, false);
   chainbar.setBrake(hold);
+  chainbar.setMaxTorque(80, percentUnits::pct);
+  chainbar.spinToPosition(20, rotationUnits::deg, 50, velocityUnits::pct, false);
+
+  chainbarHigh = false; 
+  // waitUntil(chainbar.isDone());
+  // chainbar.spin(forward, 1, percentUnits::pct);
+
+  // while (chainbar.position(rotationUnits::deg) > 10)
+  // {
+  //   chainbar.stop();
+  // }
+
+  
 }
+
+
 
 void moveChainbarToHigh()
 {
-  // chainbar.spinToPosition(-40, rotationUnits::deg, 100, velocityUnits::pct, false);  // guessing this replaces your old "back" position — confirm the actual degree value you want
-  chainbar.spinToPosition(360, rotationUnits::deg, 75, velocityUnits::pct, false);
   chainbar.setBrake(hold);
+  chainbar.setMaxTorque(75, percentUnits::pct);
+  chainbar.spinToPosition(-275, rotationUnits::deg, 100, velocityUnits::pct, true);
+  chainbar.spin(reverse, 1, velocityUnits::pct);
+
+  chainbarHigh = true;
+
+  waitUntil(chainbar.isDone());
+
 }
 
 bool pToggleState = false;
-
-void pullToggleOn(){
+void pullToggleOn()
+{
   pToggleState = !pToggleState;
   pToggle.set(pToggleState);
 }
 
-
 int pToggleTask(void)
 {
+  Controller1.ButtonA.pressed(pullToggleOn);
   while (true)
   {
-    Controller1.ButtonA.pressed(pullToggleOn);
-    return 0;
+    wait(20, msec);
   }
+  return 0;
 }
-
 
 int ChainbarTask(void)
 {
-  Claw.set(true);
+  // Claw.set(true);
   chainbar.setBrake(hold);
   chainbar.setMaxTorque(100, percentUnits::pct);
 
   while (true)
   {
 
-    Controller1.ButtonX.pressed(moveChainbarToHigh); //highest position back
-    Controller1.ButtonB.pressed(moveChainbarToZero); //zero position
-
-
+    Controller1.ButtonX.pressed(moveChainbarToHigh); // highest position back
+    Controller1.ButtonY.pressed(moveChainbarToZero); // zero position
 
     return 0;
   }
 }
 
-bool toggleSelectedRed = true;
-bool colourSelector = false;
 bool cToggle = true;
 
-bool aPressed = false; // Previous state of button A
-bool yPressed = false; // Previous state of button Y
+bool aPressed = false; // Previous state of Left button
 
-// CONTROLLER Y PRESSED -> Toggle Colour Selector
-// CONTROLLER A PRESSED -> Toggle Colour Toggle
-// CONTROLLER R1 HELD -> Spin Toggle (until colour is detected if colour toggle is on)
+// CONTROLLER LEFT PRESSED -> Toggle Colour Toggle
+// CONTROLLER R1 HELD -> Spin Toggle (until red is detected if colour toggle is on)
 
 int ColourTask(void)
 {
@@ -432,51 +539,26 @@ int ColourTask(void)
       }
     }
 
-    if (Controller1.ButtonRight.pressing() && !yPressed) // Only runs once per press
-    {
-      colourSelector = !colourSelector;
-
-      if (colourSelector)
-      {
-        Controller1.rumble("."); // 1 FOR RED
-      }
-      else
-      {
-        Controller1.rumble(".."); // 2 FOR BLUE
-      }
-    }
-
-    aPressed = Controller1.ButtonLeft.pressing(); // Save button states for next loop
-    yPressed = Controller1.ButtonRight.pressing();
+    aPressed = Controller1.ButtonLeft.pressing(); // Save button state for next loop
 
     if (Controller1.ButtonR1.pressing()) // SPIN BUTTON HELD
     {
-      if (!cToggle) // COLOUR TOGGLE OFF, SPIN NORMALLY
+      if (!cToggle) // COLOUR TOGGLE OFF, SPIN CONTINUOUSLY
       {
         Toggle.spin(forward, 100, percentUnits::pct);
       }
-
-      if (colourSelector && cToggle) // TRUE IS RED
+      else // COLOUR TOGGLE ON, SPIN UNTIL RED
       {
-        if (colourToggleRed.isNearObject() && colourToggleRed.color() == color::red)
+        bool redDetected = (colourToggleRed.isNearObject() && colourToggleRed.color() == color::blue) ||
+                           (colourToggleBlue.isNearObject() && colourToggleBlue.color() == color::blue);
+
+        if (redDetected)
         {
           Toggle.stop(); // Stop motor once red is detected
         }
         else
         {
           Toggle.spin(forward, 100, percentUnits::pct); // Keep spinning until red
-        }
-      }
-
-      if (!colourSelector && cToggle) // FALSE IS BLUE
-      {
-        if (colourToggleBlue.isNearObject() && colourToggleBlue.color() == color::blue)
-        {
-          Toggle.stop(); // Stop motor once blue is detected
-        }
-        else
-        {
-          Toggle.spin(forward, 100, percentUnits::pct); // Keep spinning until blue
         }
       }
     }
@@ -490,6 +572,25 @@ int ColourTask(void)
 
   return 0;
 }
+
+
+    //   if (!colourSelector && cToggle) // FALSE IS BLUE
+    //   {
+    //     if (colourToggleBlue.isNearObject() || colourToggleRed.isNearObject() && colourToggleBlue.color() == color::blue || colourToggleRed.color() == color::blue)
+    //     {
+    //       Toggle.stop(); // Stop motor once blue is detected
+    //     }
+    //     else
+    //     {
+    //       Toggle.spin(forward, 100, percentUnits::pct); // Keep spinning until blue
+    //     }
+    //   }
+    // }
+    // else
+    // {
+    //   Toggle.stop(); // Stop motor when spin button is released
+    // }
+
 
 /*---------------------------------------------------------------------------*/
 /*                                                                           */
@@ -509,13 +610,19 @@ void usercontrol(void)
   // This is the main execution loop for the user control program.
   // Each time through the loop your program should update motor + servo
   // values based on feedback from the joysticks.
+  Claw.set(false);
+  pToggle.set(true);
 
   task Dtask = task(DriveTask);
   task Ltask = task(LiftTask);
   task Ctask = task(ClawTask);
   task CBtask = task(ChainbarTask);
   task CTtask = task(ColourTask);
-  // task IItask = task(IntakeTask);
+  task PTtask = task(pToggleTask);
+
+ 
+
+  // pToggleState = false;
 
   // ........................................................................
   // Insert user code here. This is where you use the joystick values to
@@ -547,3 +654,4 @@ int main()
     wait(100, msec);
   }
 }
+

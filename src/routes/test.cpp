@@ -15,154 +15,152 @@ void auton1()
 { // close
     // declare initial conditions
     PIDDataSet DrivePara = {0.3, 0.1, 0};
-    PIDDataSet TurnPara = {0.5, 0.1, 0.225};
-    PIDDataSet TestPara = {0.1, 0, 0};
-    PIDDataSet Test1Para = {0.25, 0.1, 0};
+    PIDDataSet TurnPara = {2.5, 0.1, 0.15};
+    PIDDataSet TurnPara1 {0.1, 0.1, 0.15};
 
-    Gyro.calibrate();
+    // vex::task odomTask(odomLoop);
 
-    while (Gyro.isCalibrating())
-    {
-        wait(10, msec);
-    }
-
-    liftL.resetPosition();
-    liftR.resetPosition();
-
-    chainbar.resetPosition();
+    // Declare initial conditions and settings; these three lines MUST be at the start of each autonomous 
+    // Gyro is calibrated in pre_auton (waits until done), so no calibrate() here
+    while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
+    Gyro.setHeading(45, rotationUnits::deg);
+    resetOdometry(0, 0, 45 * M_PI / 180.0);
 
     chainbar.setStopping(hold);
 
     chainbar.setMaxTorque(100, percent);
+    chainbar.setTimeout(1, seconds); // stop waiting on chainbar moves after 1 s so a blocked arm can't freeze the auto
 
-    //MoveEncoderPID(DrivePara, 100, 2.5, 0.1, 0, true);
+    Toggle.spinFor(360, rotationUnits::deg, 100, velocityUnits::pct, true);
 
-    //chainbarL.spinToPosition(-750, rotationUnits::deg, 75, velocityUnits::pct, false);
-    //chainbarR.spinToPosition(750, rotationUnits::deg, 75, velocityUnits::pct, false);
-    //chainbar.spinToPosition(0, rotationUnits::deg, 100, velocityUnits::pct, true);
+    liftPID(100, 3); // raise lift 10 inches at up to 100% power
 
-    wait(250, msec);
+    MoveTimePID(DrivePara,75, 0.4, 0.15, 45, true); // move forward 10 inches at up to 100% power
+    MoveTimePID(DrivePara,30, 0.3, 0.10, 45, true);
 
-    // swing chainbar back before toggle to avoid hitting the wall
+    wait (100, msec); 
 
-    //MoveEncoderPID(DrivePara, -95, 8, 0.1, 0, true);
 
-    wait(250, msec);
+    
+    liftPID(75, -2);
+    // wait(50, msec); // let the chainbar settle before the claw opens
+    // chainbar.spinToPosition(30, rotationUnits::deg, 100, velocityUnits::pct, true); // swing chainbar back before toggle to avoid hitting the wall (waits until it arrives)
 
-    spinToggle(-60, 100, 900, true); // toggle number should always be negative -2
+
+    Claw.set(true); // close claw to grab toggle
+
+    wait (100, msec);
+
+    liftPID(75, 5);
+
+    TurnMaxTimePID(TurnPara, 60, 0.25, true );
+
+    MoveEncoderPID(DrivePara, 50, 12.5, 0.1, 45, true);
+
+    liftPID(75, -5);
+
+    TurnMaxTimePID(TurnPara, 22.6, 1, true); // 0.25 s was too short to finish a 90 deg turn
+
+    MoveEncoderPID(DrivePara, -50, 36.4, 0.2, 22.6, true);
+
+    MoveEncoderPID(DrivePara, -15, 5.5, 0.1, 22.6, true); 
+
+    chainbar.spinFor(30, rotationUnits::deg);
+
+    // MoveEncoderPID(DrivePara, -15, 2, 0.1, 20.5, true);
+
+    Claw.set(false);
+
+    wait(100, msec);
+
+    liftPID(75, 6);
+
+    TurnMaxTimePID(TurnPara, -210, 0.5, true);
+
+    // MoveEncoderPID(DrivePara, -25, 12, 0.1, -210, true);
+
+    MoveTimePID(DrivePara, 50, 0.4, 0.1, - 210, true);
+    MoveTimePID(DrivePara, 15, 0.2, 0.1, -210, true);
+
+    wait (50, msec);
+
+    liftPID(75, -4.5);
+
+    Claw.set(true);
 
    
-
-    //chainbarL.spinToPosition(-730, rotationUnits::deg, 75, velocityUnits::pct, false);
-    //chainbarR.spinToPosition(730, rotationUnits::deg, 75, velocityUnits::pct, false);
-    //chainbar.spinToPosition(0, rotationUnits::deg, 100, velocityUnits::pct, true);
-
-    //MoveEncoderPID(DrivePara, 100, 8, 0.1, 0, true);
-
-    //TurnMaxTimePID(TurnPara, -90, 0.5, true);
-
-    // MoveEncoderPID(DrivePara, 100, 8, 0.1, -90, true);
-
-    // Move(40, 40);
-    // wait(550, msec);
-
-    // chainbarL.spinToPosition(-740, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbarR.spinToPosition(740, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbar.spinToPosition(0, rotationUnits::deg, 100, velocityUnits::pct, true);
-
-    // wait(100, msec);
-
-    // clawAuto(true);
-
-    //uncomment from here ^^^
-
-    // chainbarL.spinToPosition(700, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbarR.spinToPosition(-700, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbar.spinToPosition(0, rotationUnits::deg, 100, velocityUnits::pct, true);
-
-    // wait(250, msec);
-
-    // MoveEncoderPID(DrivePara, -95, 3.5, 0.1, -90, true);
-
-    // TurnMaxTimePID(TurnPara, 15, 0.7, true);
-
-    // MoveEncoderPID(TestPara, -95, 12, 0.1, -180, true);
-
-    // TurnMaxTimePID(TurnPara, -170, 0.65, true);
-
-    // Move(15, 80);
-
-    // clawAuto(false);
-
-    // Move(50, 50);
-    // wait(250, msec);
+   
 }
 
 void auton2()
-{ // far
-    // PIDDataSet DrivePara = {0.3, 0.1, 0};
-    // PIDDataSet TurnPara = {0.5, 0.1, 0.225};
-    // PIDDataSet TestPara = {0.1, 0, 0};
-    // PIDDataSet Test1Para = {0.25, 0.1, 0};
+{ 
+    PIDDataSet DrivePara = {0.3, 0.1, 0};
+    PIDDataSet TurnPara = {2.5, 0.1, 0.15};
+    PIDDataSet TurnPara1 {0.1, 0.1, 0.15};
 
-    // Gyro.calibrate();
+    // vex::task odomTask(odomLoop);
 
-    // while (Gyro.isCalibrating())
-    // {
-    //     wait(10, msec);
-    // }
+    // Declare initial conditions and settings; these three lines MUST be at the start of each autonomous 
+    // Gyro is calibrated in pre_auton (waits until done), so no calibrate() here
+    while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
+    Gyro.setHeading(315, rotationUnits::deg);
+    resetOdometry(0, 0, -45 * M_PI / 180.0);
 
-    // liftL.resetPosition();
-    // liftR.resetPosition();
+    chainbar.setStopping(hold);
 
-    // chainbar.resetPosition();
-    // chainbarR.resetPosition();
-    // chainbarL.resetPosition();
+    chainbar.setMaxTorque(100, percent);
+    chainbar.setTimeout(1, seconds); // stop waiting on chainbar moves after 1 s so a blocked arm can't freeze the auto
 
-    // chainbar.setStopping(hold);
-    // chainbarR.setStopping(hold);
-    // chainbarL.setStopping(hold);
+    Toggle.spinFor(360, rotationUnits::deg, 100, velocityUnits::pct, true);
 
-    // chainbar.setMaxTorque(100, percent);
-    // chainbarR.setMaxTorque(100, percent);
-    // chainbarL.setMaxTorque(100, percent);
+    liftPID(100, 3.2); // raise lift 10 inches at up to 100% power
 
-    // MoveEncoderPID(DrivePara, 100, 2.5, 0.1, 0, true);
+    MoveTimePID(DrivePara,75, 0.4, 0.15, 315, true); // move forward 10 inches at up to 100% power
+    MoveTimePID(DrivePara,30, 0.3, 0.10, 315, true);
 
-    // chainbarL.spinToPosition(-750, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbarR.spinToPosition(750, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbar.spinToPosition(0, rotationUnits::deg, 100, velocityUnits::pct, true);
+    wait (100, msec); 
 
-    // wait(250, msec);
 
-    // // swing chainbar back before toggle to avoid hitting the wall
+    
+    liftPID(75, -2.2);
+    // wait(50, msec); // let the chainbar settle before the claw opens
+    // chainbar.spinToPosition(30, rotationUnits::deg, 100, velocityUnits::pct, true); // swing chainbar back before toggle to avoid hitting the wall (waits until it arrives)
 
-    // MoveEncoderPID(DrivePara, -95, 7, 0.1, 0, true);
+    Claw.set(true); // close claw to grab toggle
 
-    // spinToggle(-100, 100, 500, true); // toggle number should always be negative -2
+    wait (100, msec);
+
+    liftPID(75, 5);
+
+    TurnMaxTimePID(TurnPara,180, 0.2, true ); //
+
+    MoveEncoderPID(DrivePara, 50, 12, 0.1, 315, true);
+
+    // liftPID(75, -5);
+
+    // TurnMaxTimePID(TurnPara, 338, 1, true); // 0.25 s was too short to finish a 90 deg turn
+
+    // MoveEncoderPID(DrivePara, -50, 37, 0.2, 338, true);
+
+    // MoveEncoderPID(DrivePara, -15, 5.8, 0.1, 338, true); 
+
+    // Claw.set(false);
+
+    // wait(50, msec);
+
+    // liftPID(75, 5.5); 
+
+    // TurnMaxTimePID(TurnPara, 187, 0.5, true);
+
+    // MoveEncoderPID(DrivePara, -25, 12, 0.1, 187, true);
+
+    // liftPID(75, -4.5); 
+
+    // Claw.set(true);
 
    
+   
 
-    // chainbarL.spinToPosition(-730, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbarR.spinToPosition(730, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbar.spinToPosition(0, rotationUnits::deg, 100, velocityUnits::pct, true);
-
-    // MoveEncoderPID(DrivePara, 100, 8, 0.1, 0, true);
-
-    // TurnMaxTimePID(TurnPara, 90, 0.5, true);
-
-    // MoveEncoderPID(DrivePara, 100, 8, 0.1, 90, true);
-
-    // Move(40, 40);
-    // wait(550, msec);
-
-    // chainbarL.spinToPosition(-740, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbarR.spinToPosition(740, rotationUnits::deg, 75, velocityUnits::pct, false);
-    // chainbar.spinToPosition(0, rotationUnits::deg, 100, velocityUnits::pct, true);
-
-    // wait(100, msec);
-
-    // clawAuto(true);
 
 
 }

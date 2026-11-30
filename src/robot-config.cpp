@@ -17,11 +17,11 @@ motor LB = motor(PORT11, ratio6_1, false);
 motor RB = motor(PORT20, ratio6_1, true);
 
 //lift
-motor liftL = motor(PORT13, ratio6_1, true);
+motor liftL = motor(PORT14, ratio6_1, true);
 motor liftR = motor(PORT18, ratio6_1, true);
 
 //chainbar
-motor chainbar = motor(PORT15, ratio18_1, false);
+motor chainbar = motor(PORT17, ratio18_1, false);
 
 //toggle 
 motor Toggle = motor(PORT16, ratio18_1, false);
@@ -29,11 +29,9 @@ motor Toggle = motor(PORT16, ratio18_1, false);
 digital_out Claw = digital_out(Brain.ThreeWirePort.H);
 digital_out pToggle = digital_out(Brain.ThreeWirePort.A);
 
-inertial Gyro = inertial(PORT14);
+inertial Gyro = inertial(PORT13);
 
-rotation odomWheel = rotation(PORT17);
-
-distance intakeSensor = distance(PORT15); //change later
+rotation odomWheel = rotation(PORT9);
 
 optical colourToggleRed = optical(PORT1);
 optical colourToggleBlue = optical(PORT10);

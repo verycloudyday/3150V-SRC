@@ -13,7 +13,7 @@ extern const double wheelToMotorRatio;
  */
 double get_dist_travelled(double degreesTravelled) {
     // Debug output - can be removed in production code
-    printf("gear ratio = %g\n", wheelToMotorRatio * M_PI * wheelDiam);
+    // printf("gear ratio = %g\n", wheelToMotorRatio * M_PI * wheelDiam);
 
     double calc = degreesTravelled * wheelToMotorRatio / 360 * (M_PI * wheelDiam);
 
