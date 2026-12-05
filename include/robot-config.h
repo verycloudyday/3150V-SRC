@@ -11,6 +11,7 @@ extern motor RB;
 extern motor Roller;
 extern motor liftL;
 extern motor liftR;
+extern motor liftM;
 
 extern motor chainbar;
 
@@ -20,6 +21,7 @@ extern digital_out Claw;
 extern motor intake;
 
 extern digital_out pToggle;
+extern digital_out blocker;
 
 extern digital_out Pistake;
 extern motor PU;

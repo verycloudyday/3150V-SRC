@@ -19,15 +19,18 @@ motor RB = motor(PORT20, ratio6_1, true);
 //lift
 motor liftL = motor(PORT14, ratio6_1, true);
 motor liftR = motor(PORT18, ratio6_1, true);
+// 5.5W motor (fixed 200 rpm, declared as ratio18_1), spins the same direction as liftL (PORT14)
+motor liftM = motor(PORT15, ratio18_1, true);
 
 //chainbar
 motor chainbar = motor(PORT17, ratio18_1, false);
 
 //toggle 
-motor Toggle = motor(PORT16, ratio18_1, false);
+motor Toggle = motor(PORT8, ratio18_1, false);
 
 digital_out Claw = digital_out(Brain.ThreeWirePort.H);
 digital_out pToggle = digital_out(Brain.ThreeWirePort.A);
+digital_out blocker = digital_out(Brain.ThreeWirePort.B);
 
 inertial Gyro = inertial(PORT13);
 

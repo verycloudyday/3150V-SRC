@@ -41,7 +41,9 @@ void pre_auton(void)
   chainbar.resetPosition();
   liftL.resetPosition();
   liftR.resetPosition();
+  liftM.resetPosition();
   Toggle.resetPosition();
+  blocker.set(false);
   SP = false;
   // Initializing Robot Configuration. DO NOT REMOVE!
   vexcodeInit();
@@ -114,9 +116,9 @@ void pre_auton(void)
     Brain.Screen.setFont(monoXL);
     Brain.Screen.setPenColor("#39FF14");
     Brain.Screen.setCursor(3, 10);
-    Brain.Screen.print("CENTRE TOGGLE");
+    Brain.Screen.print("FAR SIDE");
     Brain.Screen.setCursor(4, 10);
-    Brain.Screen.print("CLOSE SIDE");
+    Brain.Screen.print("auton1");
     Brain.Screen.setFont(monoM);
     Brain.Screen.setFillColor("#39FF14");
   }
@@ -128,9 +130,9 @@ void pre_auton(void)
     Brain.Screen.setFont(monoXL);
     Brain.Screen.setPenColor("#39FF14");
     Brain.Screen.setCursor(3, 10);
-    Brain.Screen.print("CENTRE TOGGLE");
+    Brain.Screen.print("CLOSE SIDE");
     Brain.Screen.setCursor(4, 10);
-    Brain.Screen.print("FAR SIDE");
+    Brain.Screen.print("auton2");
     Brain.Screen.setFont(monoM);
     Brain.Screen.setFillColor("#39FF14");
   }
@@ -203,17 +205,17 @@ void autonomous(void)
   // can start editing if nessary
   // Put Auto route function into if statements to use autoselector
 
-  // if (!EXIT)
-  // {
-  //   EXIT = true;
-  //   AutoSelectorVal = 2;
-  // }
+  if (!EXIT)
+  {
+    EXIT = true;
+    AutoSelectorVal = 1;
+  }
 
   // comment thhis out later
   Claw.set(false);
   pToggle.set(true);
 
-  if (AutoSelectorVal == 1) // double toggle
+  if (AutoSelectorVal == 1) // far side
   {
 
     auton1();
@@ -224,12 +226,9 @@ void autonomous(void)
   
   }
 
-  if (AutoSelectorVal == 2) // awp mid steal
+  if (AutoSelectorVal == 2) // close side
   {
     auton2();
-      while (AutoSelectorVal == 2){
-      chainbar.spin(forward, 5, velocityUnits::pct);
-    }
   }
 
   // MoveTimePID(TestPara, -100, 0.5,0.1,-40,true);//score 2nd triball
@@ -254,7 +253,7 @@ bool chainbarHigh = false;
 
 // Controller Button Assignments
 
-// ButtonUp = Toggle Anti-Tip
+// ButtonUp = Toggle blocker
 // ButtonRight = Toggle Claw
 // ButtonLeft = Toggle Colour Toggle
 // ButtonRight = Cycle Colour Selector
@@ -265,65 +264,71 @@ bool chainbarHigh = false;
 // ButtonR1 = Spin Colour Toggle
 // ButtonL1 = Lift Up
 // ButtonL2 = Lift Down
+// ButtonDown = toggle antitip
+
+// Current free buttons
+
+
 
 int DriveTask(void)
 {
-  const double triggerAngleA = 10.0;
-  const double triggerAngleB = -10.0;
-  const double releaseAngleA = 7.0;
-  const double releaseAngleB = -7.0;
-  const double kP = 3.5;
-  const double kD = 0.5;
+  // --- Anti-tip (disabled) ---
+  // const double triggerAngleA = 10.0;
+  // const double triggerAngleB = -10.0;
+  // const double releaseAngleA = 7.0;
+  // const double releaseAngleB = -7.0;
+  // const double kP = 3.5;
+  // const double kD = 0.5;
 
   while (true)
   {
-    double pitch = Gyro.roll(rotationUnits::deg);
-    double pitchRate = (pitch - lastPitch) / 0.01;
-    lastPitch = pitch;
-
-    bool isLeftPressed = Controller1.ButtonUp.pressing();
-    if (isLeftPressed && !wasLeftPressed)
-    {
-      antiTipEnabled = !antiTipEnabled;
-      tipActive = false;
-      tipDirection = 0;
-      Controller1.rumble(".");
-    }
-    wasLeftPressed = isLeftPressed;
-
-    if (!tipActive && antiTipEnabled)
-    {
-      if (pitch > triggerAngleA)
-      {
-        tipActive = true;
-        tipDirection = 1;
-        Controller1.rumble(".");
-      }
-      else if (pitch < triggerAngleB)
-      {
-        tipActive = true;
-        tipDirection = -1;
-        Controller1.rumble("-");
-      }
-    }
-    else if (tipActive)
-    {
-      if (tipDirection == 1 && pitch < releaseAngleA)
-      {
-        tipActive = false;
-        tipDirection = 0;
-        Controller1.rumble("..");
-      }
-      else if (tipDirection == -1 && pitch > releaseAngleB)
-      {
-        tipActive = false;
-        tipDirection = 0;
-        Controller1.rumble("..");
-      }
-    }
-
-    if (!tipActive)
-    {
+    // double pitch = Gyro.roll(rotationUnits::deg);
+    // double pitchRate = (pitch - lastPitch) / 0.01;
+    // lastPitch = pitch;
+    //
+    // bool isLeftPressed = Controller1.ButtonDown.pressing();
+    // if (isLeftPressed && !wasLeftPressed)
+    // {
+    //   antiTipEnabled = !antiTipEnabled;
+    //   tipActive = false;
+    //   tipDirection = 0;
+    //   Controller1.rumble(".");
+    // }
+    // wasLeftPressed = isLeftPressed;
+    //
+    // if (!tipActive && antiTipEnabled)
+    // {
+    //   if (pitch > triggerAngleA)
+    //   {
+    //     tipActive = true;
+    //     tipDirection = 1;
+    //     Controller1.rumble(".");
+    //   }
+    //   else if (pitch < triggerAngleB)
+    //   {
+    //     tipActive = true;
+    //     tipDirection = -1;
+    //     Controller1.rumble("-");
+    //   }
+    // }
+    // else if (tipActive)
+    // {
+    //   if (tipDirection == 1 && pitch < releaseAngleA)
+    //   {
+    //     tipActive = false;
+    //     tipDirection = 0;
+    //     Controller1.rumble("..");
+    //   }
+    //   else if (tipDirection == -1 && pitch > releaseAngleB)
+    //   {
+    //     tipActive = false;
+    //     tipDirection = 0;
+    //     Controller1.rumble("..");
+    //   }
+    // }
+    //
+    // if (!tipActive)
+    // {
       RV = -Controller1.Axis3.position(percent) + Controller1.Axis1.position(percent);
       LV = -Controller1.Axis3.position(percent) - Controller1.Axis1.position(percent);
       if (RV > 100)
@@ -335,16 +340,16 @@ int DriveTask(void)
       if (LV < -100)
         LV = -100;
       Move(LV, RV);
-    }
-    else
-    {
-      double correction = (pitch * kP) + (pitchRate * kD);
-      if (correction > 100)
-        correction = 100;
-      if (correction < -100)
-        correction = -100;
-      Move(-correction, -correction);
-    }
+    // }
+    // else
+    // {
+    //   double correction = (pitch * kP) + (pitchRate * kD);
+    //   if (correction > 100)
+    //     correction = 100;
+    //   if (correction < -100)
+    //     correction = -100;
+    //   Move(-correction, -correction);
+    // }
 
     wait(10, msec);
   }
@@ -373,6 +378,7 @@ int LiftTask(void)
 {
   liftL.setMaxTorque(100, percentUnits::pct);
   liftR.setMaxTorque(100, percentUnits::pct);
+  liftM.setMaxTorque(100, percentUnits::pct);
   chainbar.setMaxTorque(100, percentUnits::pct);
   chainbar.setBrake(hold);
 
@@ -406,6 +412,7 @@ int LiftTask(void)
 
       liftL.spin(reverse, 100, percentUnits::pct);
       liftR.spin(forward, 100, percentUnits::pct); // L1 held: lift up
+      liftM.spin(reverse, 100, percentUnits::pct);
 
       // Stop the lift if it has reached or exceeded max extension (1500 degrees)
       // if (liftL.position(rotationUnits::deg) <= -1500 || liftR.position(rotationUnits::deg) >= 1500)
@@ -420,20 +427,44 @@ int LiftTask(void)
       {
         liftL.spin(forward, 50, percentUnits::pct); // L2 held: lift down
         liftR.spin(reverse, 50, percentUnits::pct); // L2 held: lift down
+        liftM.spin(forward, 50, percentUnits::pct); // L2 held: lift down
       }
       else
       {
         liftL.spin(forward, 90, percentUnits::pct); // L2 held: lift down
         liftR.spin(reverse, 90, percentUnits::pct); // L2 held: lift down
+        liftM.spin(forward, 90, percentUnits::pct); // L2 held: lift down
       }
     }
     else
     {
       liftL.setBrake(hold);
       liftR.setBrake(hold);
+      liftM.setBrake(hold);
       liftL.stop();
       liftR.stop();
+      liftM.stop();
     }
+    wait(10, msec); // Lets other tasks run
+  }
+  return 0;
+}
+
+int blockerTask(void)
+{
+  bool blockerOut = false;
+  bool wasUpPressed = false;
+
+  while (true)
+  {
+    bool isUpPressed = Controller1.ButtonUp.pressing();
+    if (isUpPressed && !wasUpPressed) // Only flips once per press
+    {
+      blockerOut = !blockerOut;
+      blocker.set(blockerOut);
+    }
+    wasUpPressed = isUpPressed;
+    wait(20, msec); // Lets other tasks run
   }
   return 0;
 }
@@ -612,6 +643,7 @@ void usercontrol(void)
   // values based on feedback from the joysticks.
   Claw.set(false);
   pToggle.set(true);
+  blocker.set(false);
 
   task Dtask = task(DriveTask);
   task Ltask = task(LiftTask);
@@ -619,6 +651,7 @@ void usercontrol(void)
   task CBtask = task(ChainbarTask);
   task CTtask = task(ColourTask);
   task PTtask = task(pToggleTask);
+  task Btask = task(blockerTask);
 
  
 

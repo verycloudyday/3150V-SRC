@@ -1,8 +1,8 @@
 {
 	"project": {
-		"name": "3150V-SRC-BLUE",
-		"slot": 1,
-		"description": "Empty V5 C++ Project",
+		"name": "testical file",
+		"slot": 5,
+		"description": "testical file",
 		"platform": "V5",
 		"creationDate": "Mon, 31 Aug 2026 19:34:38 GMT",
 		"language": "cpp",

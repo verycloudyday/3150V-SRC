@@ -40,7 +40,7 @@ extern void clawAuto (bool state);
 extern void ChainbarAuto (int deg, int speed, bool braking);
 
 
-extern void liftPID(double speed, double distance, double timeout = 1750);
+extern void liftPID(double speed, double distance, double maxTimeout = 1750);
 
 extern void resetOdometry(double x, double y, double headingRad);
 

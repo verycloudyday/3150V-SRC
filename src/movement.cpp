@@ -305,6 +305,7 @@ void TurnMaxTimePID(PIDDataSet KVals,double DeltaAngle,double TE, bool brake){
   PrevE=0;
   double Correction=0;
   Brain.Timer.reset();
+  int settled=0; // loops in a row within 2 deg of target
 
   while(Brain.Timer.value() <= TE)
   {
@@ -316,6 +317,9 @@ void TurnMaxTimePID(PIDDataSet KVals,double DeltaAngle,double TE, bool brake){
   IVal=IVal+KVals.ki*LGV*0.02;
   DVal=KVals.kd*(LGV-PrevE);
 
+  settled = fabs(LGV)<2 ? settled+1 : 0;
+  if(settled>=4) break; // arrived, TE is only the max time
+
   Correction=PVal+IVal+DVal/0.02;
 
   Move(CSpeed+Correction,CSpeed-Correction);
@@ -323,7 +327,7 @@ void TurnMaxTimePID(PIDDataSet KVals,double DeltaAngle,double TE, bool brake){
   wait(20, msec);
   }
   if(brake){BStop();
-  wait(180,msec);}
+  wait(60,msec);}
   else CStop();
 }
 
@@ -616,17 +620,17 @@ void chainbarAuto (int deg, bool brake){
 const double LIFT_IN_PER_DEG = 2.9 / 360.0;
 const int LIFT_UP_DIR = 1;
 
-PIDDataSet LiftPosK  = {12.0, 2.0, 0.3}; // % power per inch of position error
+PIDDataSet LiftPosK  = {15.0, 2.0, 0.3}; // % power per inch of position error
 PIDDataSet LiftSyncK = {0.5, 0.0, 0.0}; // % power per degree of left/right mismatch
 
 // speed: max motor power (0-100 %)
 // distance: inches to move, relative to where the lift is now (+ = up, - = down)
-// timeout: ms before giving up (default 3000)
-void liftPID(double speed, double distance, double timeout)
+// maxTimeout: max ms before giving up (default 1750)
+void liftPID(double speed, double distance, double maxTimeout)
 {
   const double dt = 0.02;          // 20 ms loop
-  const double settleErr = 0.15;   // inches: close enough to count as there
-  const double settleTime = 100;   // ms it has to stay within settleErr
+  const double settleErr = 0.2;    // inches: close enough to count as there
+  const double settleTime = 60;    // ms it has to stay within settleErr
 
   speed = fabs(speed);
   double startL = liftL.position(degrees);
@@ -637,7 +641,7 @@ void liftPID(double speed, double distance, double timeout)
   double settled = 0;
   double elapsed = 0;
 
-  while (elapsed < timeout)
+  while (elapsed < maxTimeout)
   {
     // Travel of each side in "up" degrees (both read positive going up)
     double degL = -(liftL.position(degrees) - startL) * LIFT_UP_DIR;
@@ -663,6 +667,7 @@ void liftPID(double speed, double distance, double timeout)
     // Opposite directions: left is negated
     liftL.spin(forward, -outL * LIFT_UP_DIR, percent);
     liftR.spin(forward,  outR * LIFT_UP_DIR, percent);
+    liftM.spin(forward, -outL * LIFT_UP_DIR, percent); // same direction as PORT14
 
     if (fabs(error) < settleErr) settled += 20;
     else settled = 0;
@@ -674,6 +679,7 @@ void liftPID(double speed, double distance, double timeout)
 
   liftL.stop(hold);
   liftR.stop(hold);
+  liftM.stop(hold);
 }
 
 

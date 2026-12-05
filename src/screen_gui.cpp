@@ -41,7 +41,7 @@ void DisplayWords(void)
   Brain.Screen.setPenColor("#39FF14");
   Brain.Screen.setFont(monoM);
   Brain.Screen.setCursor(3,3);
-  Brain.Screen.print("CLOSE SIDE");
+  Brain.Screen.print("FAR SIDE");
 
   Brain.Screen.setCursor(7,3);
   Brain.Screen.print("5 Ball");
@@ -50,7 +50,7 @@ void DisplayWords(void)
   Brain.Screen.print("GS-AWP");
 
     Brain.Screen.setCursor(3,40);
-  Brain.Screen.print("FAR SIDE");
+  Brain.Screen.print("CLOSE SIDE");
 
   Brain.Screen.setCursor(7,40);
   Brain.Screen.print("ELIM-STEAL");
@@ -84,15 +84,15 @@ Brain.Screen.setPenColor(black);
 if(AutoSelectorVal==1){
 Brain.Screen.drawRectangle(1,25,100,50);
   Brain.Screen.setCursor(3,3);
-  Brain.Screen.print("CLOSE SIDE");
+  Brain.Screen.print("FAR SIDE");
 
 Brain.Screen.setFillColor(black);
 Brain.Screen.setFont(monoXL);
 Brain.Screen.setPenColor("#39FF14");
 Brain.Screen.setCursor(3,10);
-Brain.Screen.print("MATCHLOAD");
+Brain.Screen.print("FAR SIDE");
 Brain.Screen.setCursor(4,10);
-Brain.Screen.print("Close Side 3 PIN");
+Brain.Screen.print("auton1");
 Brain.Screen.setFont(monoM);
   Brain.Screen.setFillColor("#39FF14");
 
@@ -101,16 +101,16 @@ Brain.Screen.setFont(monoM);
 if(AutoSelectorVal==2){
 Brain.Screen.drawRectangle(375,25,100,50);
     Brain.Screen.setCursor(3,40);
-  Brain.Screen.print("FAR SIDE");
+  Brain.Screen.print("CLOSE SIDE");
 
 Brain.Screen.setFillColor(black);
 
   Brain.Screen.setFont(monoXL);
 Brain.Screen.setPenColor("#39FF14");
-Brain.Screen.print("FAR SIDE");
 Brain.Screen.setCursor(3,10);
+Brain.Screen.print("CLOSE SIDE");
 Brain.Screen.setCursor(4,10);
-Brain.Screen.print("Close Side 3 PIN");
+Brain.Screen.print("auton2");
 Brain.Screen.setFont(monoM);
   Brain.Screen.setFillColor("#39FF14");
 }
