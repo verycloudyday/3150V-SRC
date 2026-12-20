@@ -13,10 +13,6 @@ int PB;
 int PX;
 int JX;
 
-const double odomWheelDiam  = 2.75; // inches, the tracking wheel itself
-const double driveGearRatio = 1.0;  // wheel revs per motor rev (e.g. 36/48 = 0.75)
-const double sideOffset     = 0.0;
-
 //General Sect;
 //This section includes all general codes for drive and auto
 
@@ -26,11 +22,6 @@ const double sideOffset     = 0.0;
  * @param dist the
  * @param HDG the
  */
-
-struct Pose { double x; double y; double heading; };
-Pose robotPose = {0, 0, 0};
-double prevLeft = 0, prevRight = 0, prevSide = 0, prevHeading = 0;
-bool odomInitialized = false;
 
 void Zeroing(bool dist, bool HDG)
 {
@@ -111,8 +102,8 @@ Roller.spin(forward,(double)val/100.0*12,volt);
 
 int PrevE;//Error at t-1
 
-/** Moves the robot forward or backward. Negative speed moves
- * the robot forward. Positive value moves it backward. (Ik it's fucked up)
+/** Moves the robot forward or backward. Positive speed moves
+ * the robot forward. Negative value moves it backward.
  * @param KVals the PID constants
  * @param Speed the speed, from -100 to 100
  * @param dist distance travelled, in inches
@@ -154,7 +145,7 @@ if(fabs(CSpeed)<fabs((double)Speed))
 
   Correction=PVal+IVal+DVal/0.02;
 
-  Move(CSpeed+Correction,CSpeed-Correction);
+  Move(-CSpeed+Correction,-CSpeed-Correction); // +Speed = forward (forward is Move(-,-))
   PrevE=LGV;
   wait(20, msec);
   }
@@ -287,8 +278,7 @@ void MovePID(PIDDataSet KVals, PIDDataSet Dvals, int Speed, double dist, double 
         CStop();
     }
 }
-/** Moves the robot forward or backward. Negative speed moves
- * the robot forward. Positive value moves it backward. (Ik it's fucked up)
+/** Turns the robot to an absolute heading.
  * @param KVals the PID constants
  * @param DeltaAngle the absolute heading to turn to
  * @param TE time to calculate turn (not time to turn)
@@ -398,123 +388,6 @@ double wrap180(double a)
   while (a > 180)  a -= 360;
   while (a < -180) a += 360;
   return a;
-}
-
-void updateOdometry()
-{
-  double left    = (LF.position(degrees) + LB.position(degrees)) / 2.0;
-  double right   = (RF.position(degrees) + RB.position(degrees)) / 2.0;
-  double side    = odomWheel.angle(rotationUnits::deg);
-  double heading = Gyro.heading(degrees) * M_PI / 180.0;
-
-  if (!odomInitialized)   // re-baseline only, x and y are kept
-  {
-    prevLeft = left; prevRight = right; prevSide = side; prevHeading = heading;
-    robotPose.heading = heading;
-    odomInitialized = true;
-    return;
-  }
-
-  double dL = (left  - prevLeft)  * driveGearRatio * wheelDiam * M_PI / 360.0;
-  double dR = (right - prevRight) * driveGearRatio * wheelDiam * M_PI / 360.0;
-  double dS = (side  - prevSide)  * odomWheelDiam * M_PI / 360.0;
-  double dF = (dL + dR) / 2.0;
-
-  double dTheta = heading - prevHeading;
-  while (dTheta >  M_PI) dTheta -= 2 * M_PI;
-  while (dTheta < -M_PI) dTheta += 2 * M_PI;
-
-  dS -= sideOffset * dTheta;   // <-- centre of rotation compensation
-
-  double thetaMid = prevHeading + dTheta / 2.0;
-  robotPose.x += dS * cos(thetaMid) + dF * sin(thetaMid);
-  robotPose.y += -dS * sin(thetaMid) + dF * cos(thetaMid);
-  robotPose.heading = heading;
-
-  prevLeft = left; prevRight = right; prevSide = side; prevHeading = heading;
-}
-
-void resetOdometry(double x, double y, double headingRad)
-{
-  robotPose.x = x;
-  robotPose.y = y;
-  robotPose.heading = headingRad;
-  odomInitialized = false;
-}
-
-int odomLoop(void)
-{
-  while (true)
-  {
-    updateOdometry();
-    wait(10, msec);
-  }
-  return 0;
-}
-
-// ---------------- Odometry versions of MoveEncoderPID / MoveTimePID ----------------
-// Same arguments, speed sign and heading PID as the originals, but:
-//  - they do NOT call Zeroing(), so the drive encoders aren't reset and the odometry pose stays correct
-//  - heading comes from robotPose, and MoveEncoderPIDOdom measures distance as how far the robot has
-//    actually moved along its starting direction (sideways drift doesn't count toward the distance)
-// They call updateOdometry() every loop, so they work with or without odomLoop running.
-
-void MoveEncoderPIDOdom(PIDDataSet KVals, int Speed, double dist, double AccT, double ABSHDG, bool brake){
-  updateOdometry();
-  double startX = robotPose.x;
-  double startY = robotPose.y;
-  double startH = robotPose.heading; // radians, direction we measure distance along
-  double CSpeed = 0;
-  double IVal = 0;
-  double prevErr = 0;
-  double travelled = 0;
-
-  while (fabs(travelled) <= fabs(dist))
-  {
-    if (fabs(CSpeed) < fabs((double)Speed)) CSpeed += Speed / AccT * 0.02;
-
-    updateOdometry();
-    double dx = robotPose.x - startX;
-    double dy = robotPose.y - startY;
-    travelled = dx * sin(startH) + dy * cos(startH); // distance along starting direction
-
-    double err = wrap180(robotPose.heading * 180.0 / M_PI - ABSHDG);
-    double PVal = KVals.kp * err;
-    IVal += KVals.ki * err * 0.02;
-    double DVal = KVals.kd * (err - prevErr) / 0.02;
-    double Correction = PVal + IVal + DVal;
-
-    Move(CSpeed - Correction, CSpeed + Correction);
-    prevErr = err;
-    wait(20, msec);
-  }
-  if (brake) { BStop(); wait(120, msec); }
-  else CStop();
-}
-
-void MoveTimePIDOdom(PIDDataSet KVals, int Speed, double TE, double AccT, double ABSHDG, bool brake){
-  timer t; // local timer so Brain.Timer isn't reset
-  double CSpeed = 0;
-  double IVal = 0;
-  double prevErr = 0;
-
-  while (t.time(sec) <= TE)
-  {
-    if (fabs(CSpeed) < fabs((double)Speed)) CSpeed += Speed / AccT * 0.02;
-
-    updateOdometry();
-    double err = wrap180(robotPose.heading * 180.0 / M_PI - ABSHDG);
-    double PVal = KVals.kp * err;
-    IVal += KVals.ki * err * 0.02;
-    double DVal = KVals.kd * (err - prevErr) / 0.02;
-    double Correction = PVal + IVal + DVal;
-
-    Move(-CSpeed - Correction, -CSpeed + Correction);
-    prevErr = err;
-    wait(20, msec);
-  }
-  if (brake) { BStop(); wait(200, msec); }
-  else CStop();
 }
 
 void counterPID (PIDDataSet KVals, int Speed, double ABSHDG, bool brake){
@@ -667,7 +540,6 @@ void liftPID(double speed, double distance, double maxTimeout)
     // Opposite directions: left is negated
     liftL.spin(forward, -outL * LIFT_UP_DIR, percent);
     liftR.spin(forward,  outR * LIFT_UP_DIR, percent);
-    liftM.spin(forward, -outL * LIFT_UP_DIR, percent); // same direction as PORT14
 
     if (fabs(error) < settleErr) settled += 20;
     else settled = 0;
@@ -679,7 +551,303 @@ void liftPID(double speed, double distance, double maxTimeout)
 
   liftL.stop(hold);
   liftR.stop(hold);
-  liftM.stop(hold);
 }
 
+// ---- Background lift: run liftPID while the drive keeps going ----
+static double bgLiftSpeed, bgLiftDistance, bgLiftTimeout;
+static volatile bool bgLiftRunning = false;
+
+static int bgLiftTask()
+{
+  liftPID(bgLiftSpeed, bgLiftDistance, bgLiftTimeout);
+  bgLiftRunning = false;
+  return 0;
+}
+
+/** Starts liftPID in the background and returns right away, so the next drive/turn
+ * runs at the same time. Same arguments as liftPID. Only one background lift at a time:
+ * a new call waits for the previous one to finish first.
+ */
+void liftPIDAsync(double speed, double distance, double maxTimeout)
+{
+  waitForLift();
+  bgLiftSpeed = speed;
+  bgLiftDistance = distance;
+  bgLiftTimeout = maxTimeout;
+  bgLiftRunning = true;
+  vex::task t(bgLiftTask);
+}
+
+/** Waits until the background lift (liftPIDAsync) has finished. */
+void waitForLift()
+{
+  while (bgLiftRunning) wait(10, msec);
+}
+
+/** Close side matchload cycle, repeated reps times.
+ * @param reps how many cycles to run
+ * @param upIncrement inches added to the lift's up move on each cycle after the first
+ *        (cycle 1: up 4, cycle 2: up 4+upIncrement, ...)
+ * @param downIncrement inches added to the lift's down move on each cycle after the first
+ *        (cycle 1: down 4, cycle 2: down 4+downIncrement, ...)
+ */
+void matchloadCycleClose (int reps, double upIncrement, int downIncrement){
+  PIDDataSet DrivePara = {0.3, 0.1, 0};
+  PIDDataSet TurnPara = {2.116, 0.1, 0.175};
+
+  for (int i = 0; i < reps; i++)
+  {
+    double liftUp = 4 + i * upIncrement;     // inches
+    double liftDown = 4 + i * downIncrement; // inches
+    // Timeouts scale with distance: 1000 ms for the first 4 in up, 500 ms for the first 4 in down
+    double liftUpTimeout = 1000 * liftUp / 4.0;     // ms
+    double liftDownTimeout = 500 * liftDown / 4.0;  // ms
+
+    MoveEncoderPID(DrivePara, -100, 11, 0.1, 180, true);
+    wait(100, msec);
+
+    liftPID(100, liftUp, liftUpTimeout);
+    wait(100, msec);
+
+    TurnMaxTimePID(TurnPara, 270, 0.5, true);
+    wait(100, msec);
+
+    chainbar.spinToPosition(-320, rotationUnits::deg, true);
+    wait(100, msec);
+
+    MoveEncoderPID(DrivePara, 65, 24, 0.1, 270, true);
+    MoveTimePID(DrivePara, 50, 0.3, 0.1, 270, false);
+    wait(50, msec);
+
+    wait(60,msec);
+
+    Gyro.setHeading(270, rotationUnits::deg);
+
+    wait(60,msec);
+
+ 
+
+    liftPID(100, -2, 250);
+
+    Claw.set(false);
+
+
+    liftPID(100, -liftDown * 0.9, liftDownTimeout);
+
+    wait(50,msec);
+
+    Claw.set(true);
+
+    wait(50,msec);
+
+    liftPID(100, 2);
+
+    MoveEncoderPID(DrivePara, -85, 35, 0.3, 270, true);
+
+
+    chainbar.spinToPosition(-10, rotationUnits::deg, false);
+    wait(100, msec);
+
+    TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    MoveTimePID(DrivePara, 65, 0.7, 0.1, 180, false);
+
+    wait(60,msec);
+
+    Gyro.setHeading(180, rotationUnits::deg);
+
+    Claw.set(false);
+
+    wait(100,msec);
+
+  }
+}
+
+/** Far side matchload cycle, repeated reps times.
+ * @param reps 
+ * @param upIncrement 
+ * @param downIncrement 
+ */
+void matchLoadCycleFar (int reps, double upIncrement, int downIncrement) {
+  PIDDataSet DrivePara = {0.3, 0.1, 0};
+  PIDDataSet TurnPara = {2.116, 0.1, 0.175};
+
+  for (int i = 0; i < reps; i++)
+  {
+    double liftUp = 3 + i * upIncrement;     // inches
+    double liftDown = 3 + i * downIncrement; // inches
+    // Timeouts scale with distance: 1750 ms (liftPID's default) for the first 3 in, up and down
+    double liftUpTimeout = 1750 * liftUp / 3.0;     // ms
+    double liftDownTimeout = 1750 * liftDown / 3.0; // ms
+
+    Claw.set(false);
+
+    MoveEncoderPID(DrivePara, -100, 24, 0.1, 180, true);
+
+    liftPID(100, liftUp, liftUpTimeout);
+    wait(100, msec);
+
+    TurnMaxTimePID(TurnPara, 310, 0.5, true);
+
+    MoveTimePID(DrivePara, 100, 0.5, 0.1, 310, false);
+
+    wait(50,msec);
+
+    Gyro.setHeading(270, rotationUnits::deg);
+
+    liftPID(100, -liftDown, liftDownTimeout);
+    wait(100, msec);
+
+    Claw.set(true);
+
+    MoveEncoderPID(DrivePara, -50, 6, 0.1, 310, true);
+    wait(100, msec);
+
+    TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    MoveTimePID(DrivePara, 75, 1, 0.3, 180, true);
+  }
+}
+
+
+/** Drives straight (heading PID, same as MoveEncoderPID) until the claw distance sensor
+ * reads stopDist, then stops.
+ * @param KVals PID constants for heading correction (e.g. DrivePara)
+ * @param Speed max speed, +Speed = forward, -Speed = backward
+ * @param AccT time to accelerate to max speed (sec)
+ * @param stopDist distance from the sensor to stop at (mm, same units as the sensor). Forward drives (+Speed) always
+ *        stop once the reading is at or below this. Backward drives stop once it gets this
+ *        close if they start further away, or this far away if they start closer.
+ * @param ABSHDG absolute heading to hold
+ * @param brake brake at the end, or coast
+ * @param timeout safety: stops after this many seconds even if the distance is never reached
+ */
+void moveSensorDistance(PIDDataSet KVals, int Speed, double AccT, double stopDist, double ABSHDG, bool brake, double timeout){
+  const double NO_OBJECT = 25400; // mm: what we treat "nothing in front of the sensor" as
+  const double stopMM = stopDist; // mm, same units the sensor reads in
+
+  double CSpeed=0;
+  double IVal=0;
+  double LGV=0;
+  PrevE=0;
+  double Correction=0;
+
+  double reading = clawDistance.isObjectDetected() ? clawDistance.objectDistance(distanceUnits::mm) : NO_OBJECT;
+  // Forward always means "drive until it's this close". Backward picks from the first reading.
+  bool approaching = (Speed > 0) || (reading > stopMM);
+  printf("moveSensorDistance: start reading %.0f mm, stop at %.0f mm, %s\n", reading, stopMM,
+         approaching ? "stops at or below that" : "stops at or above that");
+
+  vex::timer moveTimer;
+  while(moveTimer.time(seconds) < timeout)
+  {
+    reading = clawDistance.isObjectDetected() ? clawDistance.objectDistance(distanceUnits::mm) : NO_OBJECT;
+    if(approaching ? reading <= stopMM : reading >= stopMM) break;
+
+    if(fabs(CSpeed)<fabs((double)Speed))
+    {
+      CSpeed+=Speed/AccT*0.02;
+    }
+
+    ChassisDataSet SensorVals=ChassisUpdate();
+    LGV=SensorVals.HDG-ABSHDG;
+    if(LGV>180) LGV=LGV-360;
+    if(LGV<-180) LGV=LGV+360;
+    double PVal=KVals.kp*LGV;
+    IVal=IVal+KVals.ki*LGV*0.02;
+    double DVal=KVals.kd*(LGV-PrevE);
+
+    Correction=PVal+IVal+DVal/0.02;
+
+    Move(-CSpeed+Correction,-CSpeed-Correction); // +Speed = forward (forward is Move(-,-))
+    PrevE=LGV;
+    wait(20, msec);
+  }
+  if(brake){
+    BStop();
+    wait(120,msec);
+  }
+  else CStop();
+}
+
+
+/** Turns towards targetHDG while scanning with the claw distance sensor, then locks onto the
+ * middle of the first object it sees. It sweeps on past the object to find its far edge,
+ * then turns back to the centre (so overshooting the target is expected and fine).
+ * If nothing is seen it just finishes the turn to targetHDG.
+ * @param KVals turn PID constants (e.g. TurnPara)
+ * @param targetHDG the heading you expect the object to be at
+ * @param window how many degrees either side of targetHDG to scan (e.g. 15 scans target-15 to target+15)
+ * @param minMM ignore anything closer than this (e.g. the claw itself, ~91 mm)
+ * @param maxMM ignore anything further than this (walls, far objects)
+ * @param timeout max time for the sweep (sec)
+ * @param scanSpeed turn power while inside the scan window; slower = less chance of missing a thin object
+ * @return the heading it locked onto (pass this to the next drive as its heading)
+ */
+double scanHeading(PIDDataSet KVals, double targetHDG, double window, double minMM, double maxMM,
+                   double timeout, double scanSpeed){
+  const int HITS_NEEDED = 2;   // readings in a row before it counts as "found"
+  const int MISSES_NEEDED = 2; // readings in a row before it counts as "lost" (far edge)
+
+  double heading = Gyro.heading(degrees);
+  double dir = wrap180(targetHDG - heading) >= 0 ? 1 : -1; // +1 = heading increasing
+  double sweepEnd = targetHDG + dir*window;                // sweep through to the far side of the window
+
+  bool found=false;
+  int hits=0, misses=0;
+  double firstHitHdg=0, entryHdg=0, lastHitHdg=0;
+  double prevE=0;
+  vex::timer scanTimer;
+
+  while(scanTimer.time(seconds) < timeout)
+  {
+    heading = Gyro.heading(degrees);
+    double toEnd = wrap180(heading - sweepEnd);
+    if(dir*toEnd >= 0) break; // reached the end of the scan window
+
+    bool inWindow = fabs(wrap180(heading - targetHDG)) <= window;
+    if(inWindow)
+    {
+      double mm = clawDistance.objectDistance(distanceUnits::mm);
+      bool hit = clawDistance.isObjectDetected() && mm >= minMM && mm <= maxMM;
+      if(hit)
+      {
+        if(hits==0) firstHitHdg=heading;
+        hits++; misses=0; lastHitHdg=heading;
+        if(!found && hits>=HITS_NEEDED)
+        {
+          found=true;
+          entryHdg=firstHitHdg;
+          printf("scanHeading: object at %.0f mm, near edge at %.1f deg\n", mm, entryHdg);
+        }
+      }
+      else
+      {
+        hits=0;
+        if(found && ++misses>=MISSES_NEEDED) break; // passed the far edge
+      }
+    }
+
+    // Turn power: PID towards the end of the sweep, but a steady scanSpeed inside the window
+    double c = KVals.kp*toEnd + KVals.kd*(toEnd-prevE)/0.02;
+    prevE = toEnd;
+    if(c > 100) c = 100;
+    if(c < -100) c = -100;
+    if(inWindow) c = copysign(scanSpeed, c);
+    Move(c,-c); // same turn convention as TurnMaxTimePID
+    wait(20, msec);
+  }
+
+  double lock = targetHDG;
+  if(found)
+  {
+    lock = entryHdg + wrap180(lastHitHdg - entryHdg)/2; // middle of the object
+    lock = fmod(lock + 360, 360);
+    printf("scanHeading: edges %.1f -> %.1f deg, locking onto %.1f deg\n", entryHdg, lastHitHdg, lock);
+  }
+  else printf("scanHeading: nothing seen, turning to %.1f deg\n", targetHDG);
+
+  TurnMaxTimePID(KVals, lock, 0.75, true);
+  return lock;
+}
 

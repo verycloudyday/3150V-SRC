@@ -12,153 +12,302 @@
 // clawAuto (bool state);
 
 void auton1()
-{ // far
-    // declare initial conditions
+{   
     PIDDataSet DrivePara = {0.3, 0.1, 0};
-    PIDDataSet TurnPara = {2.5, 0.1, 0.15};
-    PIDDataSet TurnPara1 {0.1, 0.1, 0.15};
+    PIDDataSet TurnPara = {2.116, 0.1, 0.175};
 
-    // vex::task odomTask(odomLoop);
-
-    // Declare initial conditions and settings; these three lines MUST be at the start of each autonomous 
-    // Gyro is calibrated in pre_auton (waits until done), so no calibrate() here
     while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
-    Gyro.setHeading(45, rotationUnits::deg);
-    resetOdometry(0, 0, 45 * M_PI / 180.0);
+    Gyro.setHeading(0, rotationUnits::deg);
 
     chainbar.setStopping(hold);
+    chainbar.setMaxTorque(100, percentUnits::pct);
+    chainbar.setVelocity(100, velocityUnits::pct);
 
-    chainbar.setMaxTorque(100, percent);
-    chainbar.setTimeout(1, seconds); // stop waiting on chainbar moves after 1 s so a blocked arm can't freeze the auto
+    chainbar.spinToPosition(30, rotationUnits::deg, 75, velocityUnits::pct, false);
 
-    Toggle.spinFor(360, rotationUnits::deg, 100, velocityUnits::pct, false); // don't wait, lift starts at the same time
+    liftL.setStopping(hold);
+    liftR.setStopping(hold);
 
-    liftPID(100, 3, 150); // raise lift 10 inches at up to 100% power
+    Toggle.spinFor(360, rotationUnits::deg, 100, velocityUnits::pct, true);
 
-    MoveTimePID(DrivePara,100, 0.36, 0.15, 45, true); // move forward 10 inches at up to 100% power
-    MoveTimePID(DrivePara,100, 0.27, 0.10, 45, true);
+    // PRELOAD
 
-    wait (60, msec); 
+    // Move out from toggle
+    MoveEncoderPID(DrivePara, 100, 11, 0.1, 0, true);
+    MoveTimePID(DrivePara, 40, 0.6, 0.1, 0, false);
+
+    liftPID(100, 3, 500);
+
+    wait(50, msec);
+
+    // Turn to goal
+    TurnMaxTimePID(TurnPara, 90, 0.5, true);
+
+    wait(50,msec);
+
+    // Move onto goal
+    MoveTimePID(DrivePara, 50, 0.6, 0.1, 90, false);
+
+    wait(250,msec);
+
+    liftPID(50, -3.5, 500);
+
+    // Score preload
+    Claw.set(true);
+
+    wait(50,msec);
+
+    liftPID(100, -1, 100);
+ 
+    // MoveEncoderPID(DrivePara, -85, 20.5, 0.1, 90, true);
 
 
-    
-    liftPID(100, -2, 100);
-    // wait(50, msec); // let the chainbar settle before the claw opens
-    // chainbar.spinToPosition(30, rotationUnits::deg, 100, velocityUnits::pct, true); // swing chainbar back before toggle to avoid hitting the wall (waits until it arrives)
+    // Move back from goal 
+    MoveEncoderPID(DrivePara, -85, 17, 0.1, 90, false);
+    MoveEncoderPID(DrivePara, -35, 7, 0.1, 90, true);
+
+    wait(50,msec);
+
+    // Turn to far stack
+    TurnMaxTimePID(TurnPara, 47.7, 0.5, true);
+
+    wait(50,msec);
+
+    // Move to far stack
+    MoveEncoderPID(DrivePara, 65, 24, 0.1, 47.7, true);
+    MoveEncoderPID(DrivePara, 50, 8, 0.1, 47.7, true);
+
+    wait(100,msec);
+
+    Claw.set(false);
+
+    wait(100,msec);
+
+    MoveEncoderPID(DrivePara, 60, 8, 0.1, 47.7, true);
+
+    liftPID(100, 5, 500);
+
+    wait(100,msec);
+
+    // Turn towards goal
+    TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // Move onto goal
+    MoveTimePID(DrivePara, 60, 0.65, 0.1, 180, false);
+
+    wait(200,msec);
+
+    liftPID(65, -4);
+
+    wait(50,msec); 
 
 
-    Claw.set(true); // close claw to grab toggle
+    // Score 
+    Claw.set(true);
 
-    wait (60, msec);
+    wait(50,msec);
 
-    // liftPID(100, 5, 250);
+    TurnMaxTimePID(TurnPara,180, 0.2, true);
 
-    // TurnMaxTimePID(TurnPara, 60, 0.25, true );
+    Gyro.setHeading(180, rotationUnits::deg);
 
-    // MoveEncoderPID(DrivePara, 100, 12.5, 0.12, 45, true);
+    MoveEncoderPID(DrivePara, -85, 12, 0.1, 180, false);
+    MoveEncoderPID(DrivePara, -35, 3, 0.1, 180, true);
 
-    // liftPID(100, -5, 250);
+    liftPID(100, -4, 500);
 
-    // TurnMaxTimePID(TurnPara, 22.6, 0.75, true); // 0.25 s was too short to finish a 90 deg turn
+    wait(50,msec);
 
-    // MoveEncoderPID(DrivePara, -100, 32, 0.25, 22.6, true);
+    // CLOSE STACK
 
-    // MoveEncoderPID(DrivePara, -20, 5.5, 0.1, 22.6, true); 
+    TurnMaxTimePID(TurnPara, 135, 0.5, true);
 
-    // // MoveEncoderPID(DrivePara, -15, 2, 0.1, 20.5, true);
+    MoveEncoderPID(DrivePara, 100, 12, 0.1, 135, false);
 
-    // Claw.set(false);
+    wait(250,msec);
 
-    // wait(60, msec);
+    Claw.set(false);
 
-    // liftPID(100, 6, 300);
+    liftPID(100, 9);
 
-    // TurnMaxTimePID(TurnPara, -210, 0.1, true);
 
-    // // MoveEncoderPID(DrivePara, -25, 12, 0.1, -210, true);
 
-    // MoveTimePID(DrivePara, 100, 0.34, 0.1, -210, true);
-    // MoveTimePID(DrivePara, 20, 0.17, 0.1, -210, true);
+    wait(150,msec);
 
-    // wait (30, msec);
+    TurnMaxTimePID(TurnPara, 270, 0.5, true);
 
-    // liftPID(100, -4.5, 225);
+    wait(100,msec);
 
-    // Claw.set(true);
+    MoveTimePID(DrivePara, 65, 0.5, 0.1, 270, false);
 
-   
-   
+    wait(50,msec);
+
+    Gyro.setHeading(270, rotationUnits::deg);
+
+    wait(50,msec);
+
+    liftPID(100, -2);
+
+    wait(50,msec);
+
+    Claw.set(true);
+
+    wait(50,msec);
+
+
+
+
 }
 
 void auton2()
 { 
 
-    // PIDDataSet DrivePara = {0.3, 0.1, 0};
-    // PIDDataSet TurnPara = {2.5, 0.1, 0.15};
-    // PIDDataSet TurnPara1 {0.1, 0.1, 0.15};
+    PIDDataSet DrivePara = {0.3, 0.1, 0};
+    PIDDataSet TurnPara = {2.116, 0.1, 0.2};
+    PIDDataSet TestPara = {1.5,0.1,0.15};
 
-    // // vex::task odomTask(odomLoop);
+    while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
+    Gyro.setHeading(0, rotationUnits::deg);
 
-    // // Declare initial conditions and settings; these three lines MUST be at the start of each autonomous 
-    // // Gyro is calibrated in pre_auton (waits until done), so no calibrate() here
-    // while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
-    // Gyro.setHeading(315, rotationUnits::deg);
-    // resetOdometry(0, 0, -45 * M_PI / 180.0);
+    chainbar.setStopping(hold);
+    chainbar.setMaxTorque(100, percentUnits::pct);
+    chainbar.setVelocity(100, velocityUnits::pct);
 
-    // chainbar.setStopping(hold);
+    chainbar.spinToPosition(30, rotationUnits::deg, 75, velocityUnits::pct, false);
 
-    // chainbar.setMaxTorque(100, percent);
-    // chainbar.setTimeout(1, seconds); // stop waiting on chainbar moves after 1 s so a blocked arm can't freeze the auto
+    liftL.setStopping(hold);
+    liftR.setStopping(hold);
 
-    // Toggle.spinFor(360, rotationUnits::deg, 100, velocityUnits::pct, true);
-
-    // liftPID(100, 3.2); // raise lift 10 inches at up to 100% power
-
-    // MoveTimePID(DrivePara,75, 0.4, 0.15, 315, true); // move forward 10 inches at up to 100% power
-    // MoveTimePID(DrivePara,30, 0.3, 0.10, 315, true);
-
-    // wait (100, msec); 
+    Toggle.spinFor(360, rotationUnits::deg, 100, velocityUnits::pct, true);
 
 
+   // PRELOAD
+
+    //Move out from toggle
+    MoveEncoderPID(DrivePara, 100, 10, 0.1, 0, false);
+    MoveEncoderPID(DrivePara, 40, 5, 0.1, 0, true);
+
+    liftPID(100, 3, 500);
+
+    wait(50, msec);
+
+    // Turn to goal
+    TurnMaxTimePID(TurnPara, 270, 0.5, true);
+
+    wait(50,msec);
+
+    // Move onto goal
+    MoveTimePID(DrivePara, 50, 0.6, 0.1, 270, false);
+
+    wait(250,msec);
+
+    liftPID(50, -3.5, 500);
+
+    Claw.set(true);
+
+    wait(50,msec);
+
+    liftPID(100, -1, 100);
+
+    // Move out of alliance goal
+    MoveEncoderPID(DrivePara, -85, 13.5, 0.1, 270, false);
+    wait(50,msec);
+    MoveEncoderPID(DrivePara, -35, 3.5, 0.1, 270, true);
+
+    // wait(50,msec);
+
+    // Turn to far stack
+    TurnMaxTimePID(TestPara, -47.7, 1, true);
+
+    // // double stackHdg = scanHeading(TurnPara, 312.3, 25, 120, 900, 1.5, 10);
+    // // moveSensorDistance(DrivePara,50,0.1,250,stackHdg, true, 2);
     
-    // liftPID(75, -2.2);
-    // // wait(50, msec); // let the chainbar settle before the claw opens
-    // // chainbar.spinToPosition(30, rotationUnits::deg, 100, velocityUnits::pct, true); // swing chainbar back before toggle to avoid hitting the wall (waits until it arrives)
 
-    // Claw.set(true); // close claw to grab toggle
+    // wait(50,msec);
 
-    // wait (100, msec);
+    // Move to far stack
+    MoveEncoderPID(DrivePara, 85, 25, 0.1, -47.7, true);
+    MoveEncoderPID(DrivePara, 35, 7, 0.1, -47.7, true);
 
-    // liftPID(75, 5);
+    wait(60,msec);
 
-    // TurnMaxTimePID(TurnPara,180, 0.2, true ); //
+    // Grab far stack
+    Claw.set(false);
 
-    // MoveEncoderPID(DrivePara, 50, 12, 0.1, 315, true);
+    wait(150,msec);
 
-    // liftPID(75, -5);
+    // Move forward a bit after grabbing
+    MoveEncoderPID(DrivePara, 50, 6, 0.1, 312.3, true);
 
-    // TurnMaxTimePID(TurnPara, 338, 1, true); // 0.25 s was too short to finish a 90 deg turn
+    wait(100,msec);
 
-    // MoveEncoderPID(DrivePara, -50, 37, 0.2, 338, true);
+    liftPID(100, 5, 500);
 
-    // MoveEncoderPID(DrivePara, -15, 5.8, 0.1, 338, true); 
+    wait(100,msec);
 
-    // Claw.set(false);
+    // Turn to face goal
+    TurnMaxTimePID(TurnPara, 180, 0.5, true);
 
-    // wait(50, msec);
+    // Move onto goal
+    MoveTimePID(DrivePara, 65, 0.6, 0.1, 180, false);
 
-    // liftPID(75, 5.5); 
+    wait(200,msec);
 
-    // TurnMaxTimePID(TurnPara, 187, 0.5, true);
+    // Lower lift into goal
+    liftPID(65, -4);
 
-    // MoveEncoderPID(DrivePara, -25, 12, 0.1, 187, true);
+    wait(50,msec); //
 
-    // liftPID(75, -4.5); 
+    // Score stack
+    Claw.set(true);
 
-    // Claw.set(true);
+    wait(50,msec);
 
-   
-   
+    // // Re align
+    // TurnMaxTimePID(TurnPara,180, 0.2, true);
+
+    // // Gyro.setHeading(180, rotationUnits::deg);
+
+
+    // // Move out from goal
+    // MoveEncoderPID(DrivePara, -85, 12, 0.1, 180, false);
+    // MoveEncoderPID(DrivePara, -35, 3, 0.1, 180, true);
+
+    // // Lower lift while moving
+    // liftPID(100, -5, 500);
+
+    // wait(50,msec);
+
+    // TurnMaxTimePID(TurnPara, 225, 0.5, true);
+
+    // // MoveEncoderPID(DrivePara, 100, 20, 0.1, 225, true);
+    // // MoveEncoderPID(DrivePara, 100, 4, 0.1, 225, true);
+
+    // // wait(100,msec);
+
+    // // Claw.set(false);
+
+    // // liftPID(100, 9);
+
+    // // wait(150,msec);
+
+    // // TurnMaxTimePID(TurnPara, 90, 0.5, true);
+
+    // // wait(100,msec);
+
+    // // MoveTimePID(DrivePara, 65, 0.65, 0.1, 90, false);
+
+    // // wait(50,msec);
+
+    // // liftPID(100, -2);
+
+    // // wait(50,msec);
+
+    // // Claw.set(true);
+
+    // // wait(50,msec);
+    
+
 
 
 
@@ -166,4 +315,347 @@ void auton2()
 
 void auton3()
 {
+    PIDDataSet DrivePara = {0, 0, 0};
+    PIDDataSet TurnPara = {2.5, 0.1, 0.15};
+    PIDDataSet TurnPara1 {0.1, 0.1, 0.15};
+
+    while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
+    Gyro.setHeading(0, rotationUnits::deg);
+
+    chainbar.setStopping(hold);
+
+    chainbar.setMaxTorque(100, percent);
+
+    Toggle.spinFor(0, rotationUnits::deg, 100, velocityUnits::pct, true);
+
+    MoveEncoderPID(DrivePara, 30, 48, 0.1, 0, true);
+}
+
+void auton4(){
+    PIDDataSet DrivePara = {0.3, 0.1, 0};
+    PIDDataSet TurnPara = {2.116, 0.1, 0.175};
+
+    while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
+    Gyro.setHeading(180, rotationUnits::deg);
+
+    chainbar.setStopping(hold);
+    chainbar.setMaxTorque(100, percentUnits::pct);
+    chainbar.setVelocity(100, velocityUnits::pct);
+
+    liftL.setStopping(hold);
+    liftR.setStopping(hold);
+
+    // Toggle.spinFor(360, rotationUnits::deg, 100, velocityUnits::pct, true);
+
+    // // PRELOAD
+
+    // MoveEncoderPID(DrivePara, 100, 12, 0.1, 0, false);
+    // MoveEncoderPID(DrivePara, 40, 6, 0.1, 0, true);
+
+    // liftPID(100, 3, 500);
+
+    // wait(50, msec);
+
+    // TurnMaxTimePID(TurnPara, 90, 0.5, true);
+
+    // wait(50,msec);
+
+    // MoveTimePID(DrivePara, 50, 0.6, 0.1, 90, false);
+
+    // wait(250,msec);
+
+    // // Gyro.setHeading(90, rotationUnits::deg);
+
+    // liftPID(50, -3.5, 500);
+
+    // Claw.set(true);
+
+    // // FAR STACK 
+
+    // wait(50,msec);
+
+    // liftPID(100, -1, 100);
+
+    // // MoveEncoderPID(DrivePara, -85, 20.5, 0.1, 90, true);
+
+    // MoveEncoderPID(DrivePara, -85, 13.5, 0.1, 90, false);
+    // MoveEncoderPID(DrivePara, -35, 3.5, 0.1, 90, true);
+
+    // wait(50,msec);
+
+    // TurnMaxTimePID(TurnPara, 47.7, 1, true);
+
+    // wait(50,msec);
+
+    // MoveEncoderPID(DrivePara, 65, 29.5, 0.1, 47.7, false);
+
+    // wait(125,msec);
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, 65, 0.17, 0.1, 47.7, false);
+
+    // wait(100,msec);
+
+    // liftPID(100, 5, 500);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 60, 0.65, 0.1, 180, false);
+
+    // wait(200,msec);
+
+    // liftPID(65, -4);
+
+    // wait(50,msec); //
+
+    // Claw.set(true);
+
+    // wait(50,msec);
+
+    // TurnMaxTimePID(TurnPara,180, 0.2, true);
+
+    // Gyro.setHeading(180, rotationUnits::deg);
+
+    // MoveEncoderPID(DrivePara, -85, 15, 0.1, 180, false);
+    // MoveEncoderPID(DrivePara, -35, 5, 0.1, 180, true);
+
+    // liftPID(100, -4, 500);
+
+    // wait(50,msec);
+
+    // TurnMaxTimePID(TurnPara, 135, 0.5, true);
+
+    // MoveEncoderPID(DrivePara, 270, 11.5, 0.1, 135, false);
+
+    // wait(500,msec);
+
+    // Claw.set(false);
+
+    // liftPID(100, 9);
+
+
+
+    // wait(150,msec);
+
+    // TurnMaxTimePID(TurnPara, 270, 0.5, true);
+
+    // wait(100,msec);
+
+    // MoveTimePID(DrivePara, 65, 0.5, 0.1, 270, false);
+
+    // wait(50,msec);
+
+    // Gyro.setHeading(270, rotationUnits::deg);
+
+    // wait(50,msec);
+
+    // liftPID(100, -2);
+
+    // wait(50,msec);
+
+    // Claw.set(true);
+
+    // wait(50,msec);
+
+    //yes
+
+    // MoveEncoderPID(DrivePara, -85, 10, 0.1, 270, true);
+    // MoveTimePID(DrivePara, -65, 0.5, 0.1, 270, false);
+
+    // wait(50,msec);
+
+    // Gyro.setHeading(270, rotationUnits::deg);
+
+    // wait(500,msec);
+    
+    // MoveEncoderPID(DrivePara, 85, 4, 0.1, 270, true);
+
+    // liftPID(100, -8);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 65, 0.7, 0.1, 180, false);
+
+    // wait(50,msec);
+
+
+
+    // // MATCHLOAD
+
+    // Claw.set(false);
+
+    matchloadCycleClose(2, 3.5, 4);
+
+    // wait (100,msec);
+
+
+
+
+    // liftPID(100, -5, 250);
+
+    // while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
+    // Gyro.setHeading(180, rotationUnits::deg);
+
+
+
+
+    // matchLoadCycleFar(3, 3, 2);
+
+    // MoveEncoderPID(DrivePara, -100, 11, 0.1, 180, true);
+
+    // wait(100,msec);
+
+    // liftPID(100,4, 1000);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 270, 0.5, true);
+
+    // wait(100,msec);
+
+    // chainbar.spinToPosition(-270, rotationUnits::deg, true);
+
+    // wait(100,msec);
+
+    // MoveTimePID(DrivePara, 50, 2, 0.1, 270, true);
+
+    // wait(50,msec);
+
+    // liftPID(100, -2, 250);
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, -85, 36, 0.3, 270, true);
+
+    // liftPID(100, -4, 500);
+
+    // chainbar.spinToPosition(-10, rotationUnits::deg, false);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 65, 1, 0.1, 180, false);
+
+    // // LOOP 2
+
+    // MoveEncoderPID(DrivePara, -100, 11, 0.1, 180, true);
+
+    // wait(100,msec);
+
+    // liftPID(100,7, 1000);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 270, 0.5, true);
+
+    // wait(100,msec);
+
+    // chainbar.spinToPosition(-270, rotationUnits::deg, true);
+
+    // wait(100,msec);
+
+    // MoveTimePID(DrivePara, 50, 2, 0.1, 270, true);
+
+    // wait(50,msec);
+
+    // liftPID(100, -2, 250);
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, -85, 36, 0.3, 270, true);
+
+    // liftPID(100, -6, 500);
+
+    // chainbar.spinToPosition(-10, rotationUnits::deg, false);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 65, 1, 0.1, 180, false);
+
+    // // LOOP 3
+
+    // MoveEncoderPID(DrivePara, -100, 11, 0.1, 180, true);
+
+    // wait(100,msec);
+
+    // liftPID(100,10, 1000);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 270, 0.5, true);
+
+    // wait(100,msec);
+
+    // chainbar.spinToPosition(-270, rotationUnits::deg, true);
+
+    // wait(100,msec);
+
+    // MoveTimePID(DrivePara, 50, 2, 0.1, 270, true);
+
+    // wait(50,msec);
+
+    // liftPID(100, -2, 250);
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, -85, 36, 0.3, 270, true);
+
+    // liftPID(100, -8, 500);
+
+    // chainbar.spinToPosition(-10, rotationUnits::deg, false);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 65, 1, 0.1, 180, false);
+
+    // FAR SIDE LOOP 1 /////////////////////////////
+
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, -100, 30, 0.1, 180, true);
+
+    // liftPID(100, 3);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 305, 0.5, true);
+
+    // MoveTimePID(DrivePara, 100, 0.5, 0.1, 355, false);
+
+    // liftPID(100,-3);
+
+    // wait(100,msec);
+
+    // Claw.set(true);
+
+    // MoveEncoderPID(DrivePara, -50, 6, 0.1, 305, true);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 75, 1.25, 0.3, 180, true);
+    
+
+
+    
+
+
+
+
+
+
+
+
 }

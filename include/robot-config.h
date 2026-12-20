@@ -11,7 +11,6 @@ extern motor RB;
 extern motor Roller;
 extern motor liftL;
 extern motor liftR;
-extern motor liftM;
 
 extern motor chainbar;
 
@@ -26,13 +25,13 @@ extern digital_out blocker;
 extern digital_out Pistake;
 extern motor PU;
 extern inertial Gyro;
-extern rotation odomWheel;
 
 extern distance intakeSensor;
 extern distance backSensor;
 
 extern optical colourToggleRed;
 extern optical colourToggleBlue;
+extern distance clawDistance;
 
 extern const double wheelDiam;
 extern const double wheelToMotorRatio;

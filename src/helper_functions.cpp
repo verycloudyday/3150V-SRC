@@ -17,12 +17,6 @@ double get_dist_travelled(double degreesTravelled) {
 
     double calc = degreesTravelled * wheelToMotorRatio / 360 * (M_PI * wheelDiam);
 
-    if (calc < 0) {
-        printf("neg\n");
-    } else {
-        printf("pos\n");
-    }
-
     return fabs(calc);
 }
 

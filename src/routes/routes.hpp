@@ -7,4 +7,6 @@
 
 extern void auton1();
 extern void auton2();
+extern void auton3();
+extern void auton4();
 #endif

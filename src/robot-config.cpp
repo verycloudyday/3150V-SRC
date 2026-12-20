@@ -19,8 +19,6 @@ motor RB = motor(PORT20, ratio6_1, true);
 //lift
 motor liftL = motor(PORT14, ratio6_1, true);
 motor liftR = motor(PORT18, ratio6_1, true);
-// 5.5W motor (fixed 200 rpm, declared as ratio18_1), spins the same direction as liftL (PORT14)
-motor liftM = motor(PORT15, ratio18_1, true);
 
 //chainbar
 motor chainbar = motor(PORT17, ratio18_1, false);
@@ -34,10 +32,10 @@ digital_out blocker = digital_out(Brain.ThreeWirePort.B);
 
 inertial Gyro = inertial(PORT13);
 
-rotation odomWheel = rotation(PORT9);
-
 optical colourToggleRed = optical(PORT1);
 optical colourToggleBlue = optical(PORT10);
+
+distance clawDistance = distance(PORT16);
 
 //Naming convention: 
 // Important variables
