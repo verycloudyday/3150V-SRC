@@ -1,0 +1,630 @@
+#include "../movement.hpp"
+#include "../helper_functions.hpp"
+#include "vex.h"
+#include "../AutoFunctions.hpp"
+#include <math.h>
+#include <stdio.h>
+
+using namespace vex;
+
+// Defined in movement.cpp
+void liftPIDAsync(double speed, double distance, double maxTimeout);
+void waitForLift();
+ChassisDataSet ChassisUpdate();
+
+// ======================= MEASURE THESE ON YOUR ROBOT =======================
+// They were worked out from the old route, so they are estimates. All in inches.
+const double HALF_LENGTH = 8;    // turning centre to the back of the robot (and to the front with the arm in)
+const double REACH       = 10;   // turning centre to the middle of a held pin, arm at ARM_FRONT, when pushed onto a goal
+const double REACH_HIGH  = 5;    // same with the arm at ARM_HIGH (tall stacks)
+const double START_RIGHT = 0;    // start position: how far right of the toggle's middle (seen facing the field)
+
+const int ARM_FRONT  = 30;       // chainbar degrees, same as the old routes
+const int ARM_LOADER = -10;
+const int ARM_HIGH   = -320;
+
+const int TOGGLE_TURN = 360;     // Toggle motor degrees to set your colour (old routes)
+
+// ======================= FIELD (inches) =======================
+// fwd   = distance out from the wall the robot starts on
+// right = distance right of the middle of that wall
+// The field is 140.4 in inside the walls and objects sit on a 600 mm (23.62 in) grid.
+const double FIELD = 140.4;
+const double G  = 600 / 25.4;
+const double MID = FIELD / 2;
+
+struct Spot { double fwd, right; };
+const Spot GOAL        = {MID - 2*G,  G};    // alliance goal in the starting quadrant
+const Spot FAR_STACK   = {MID - G,    G};    // clear cup + yellow pin
+const Spot CLOSE_STACK = {MID - 2*G,  2*G};  // clear cup + yellow pin
+const Spot GOAL_2      = {MID - G,    2*G};  // alliance goal in the next quadrant
+const double LOADER_RIGHT = 1490 / 25.4;
+
+static PIDDataSet DrivePara = {1, 0, 0};
+PIDDataSet TurnPara  = {3.3, 0, 0.2}; // turns use the TURN_ constants in movement.cpp
+
+// ======================= POSITION TRACKING =======================
+static Spot at;            // where the turning centre is
+static double side = 1;    // 1 = goal on the right of the start, -1 = mirrored
+static vex::timer runTime;
+
+static double toRad(double deg) { return deg * M_PI / 180.0; }
+
+// Adds a move that just finished (every drive function zeroes the encoders when it starts)
+static void track(double dir)
+{
+  double dist = dir * fabs(ChassisUpdate().Avg);
+  double hdg = toRad(Gyro.heading(degrees));
+  at.fwd += dist * cos(hdg);
+  at.right += dist * sin(hdg) * side;
+}
+
+static double headingTo(Spot s)
+{
+  double h = atan2((s.right - at.right) * side, s.fwd - at.fwd) * 180.0 / M_PI;
+  return h < 0 ? h + 360 : h;
+}
+
+static double distTo(Spot s) { return hypot(s.fwd - at.fwd, s.right - at.right); }
+
+static void turnTo(double hdg)
+{
+  double off = fabs(remainder(hdg - Gyro.heading(degrees), 360.0));
+  if(off > 1.5) TurnMaxTimePID(TurnPara, hdg, off > 135 ? 1.0 : 0.8, true); // only a max, exits once settled
+}
+
+static void drive(int speed, double dist, double hdg)
+{
+  if(dist < 0.5) return;
+  MoveEncoderPID(DrivePara, speed, dist, 0.2, hdg, true);
+  track(speed > 0 ? 1 : -1);
+}
+
+// Turns to a spot and drives until it is "gap" inches from the turning centre
+static void goTo(Spot s, double gap, int speed)
+{
+  double hdg = headingTo(s);
+  turnTo(hdg);
+  drive(speed, distTo(s) - gap, headingTo(s));
+}
+
+// ======================= ACTIONS =======================
+static double liftZeroL = 0, liftZeroR = 0;
+
+static void zeroLift()
+{
+  liftZeroL = liftL.position(degrees);
+  liftZeroR = liftR.position(degrees);
+}
+
+// Lift height above its lowest position (same inches as liftPID)
+static double liftHeight()
+{
+  return ((liftR.position(degrees) - liftZeroR) - (liftL.position(degrees) - liftZeroL)) / 2 * 2.9 / 360;
+}
+
+// Starts moving the lift to a height and carries on driving
+static void liftTo(double height)
+{
+  waitForLift();
+  double move = height - liftHeight();
+  liftPIDAsync(100, move, 300 + 130 * fabs(move));
+}
+
+// Same, but all the way down. Aims below the stop so it doesn't slow down early
+static void liftToFloor()
+{
+  waitForLift();
+  double height = fmax(liftHeight(), 0.0);
+  liftPIDAsync(100, -height - 5, 250 + 120 * height);
+}
+
+static void arm(int deg, bool waitForIt)
+{
+  chainbar.spinToPosition(deg, rotationUnits::deg, 75, velocityUnits::pct, waitForIt);
+}
+
+static void grab()    { Claw.set(false); wait(120, msec); }
+static void release() { Claw.set(true);  wait(80, msec); }
+
+// Drives up to a goal, pushes onto it, lowers and lets go.
+// reach: REACH or REACH_HIGH. lower: inches to come down before letting go
+static void scoreOn(Spot goal, double reach, double lower)
+{
+  goTo(goal, reach + 1.5, 80);
+  waitForLift();
+  double hdg = Gyro.heading(degrees);
+  MoveTimePID(DrivePara, 40, 0.25, 0.1, hdg, false); // same idea as the old routes: push until it seats
+  // Touching the goal, so the position is known exactly
+  at.fwd = goal.fwd - reach * cos(toRad(hdg));
+  at.right = goal.right - reach * sin(toRad(hdg)) * side;
+
+  liftPID(65, -lower, 150 + 130 * lower);
+  release();
+}
+
+// Starting with its back on the toggle and a pin in the claw: sets the toggle, then builds a
+// 3 pin stack on GOAL using the two clear cup + yellow pin stacks. 30 points.
+// stopAt: skips a stack if it would start after this many seconds
+static void buildGoal(double stopAt)
+{
+  Toggle.spinFor(TOGGLE_TURN, rotationUnits::deg, 100, velocityUnits::pct, true);
+
+  // Pin 1
+  liftPIDAsync(100, 3, 500);
+  drive(100, GOAL.fwd - at.fwd, 0);
+  scoreOn(GOAL, REACH, 3.5);
+  drive(-100, 8, Gyro.heading(degrees));
+
+  // Pin 2: far stack
+  if(runTime.time(seconds) > stopAt) return;
+  liftPIDAsync(100, -4, 500); // down to the bottom stop
+  turnTo(headingTo(FAR_STACK));
+  waitForLift();
+  zeroLift();
+  goTo(FAR_STACK, REACH, 80);
+  grab();
+  liftTo(5);
+  wait(200, msec); // clear the floor before turning
+  scoreOn(GOAL, REACH, 4);
+  drive(-100, 12, Gyro.heading(degrees));
+
+  // Pin 3: close stack
+  if(runTime.time(seconds) > stopAt) return;
+  liftToFloor();
+  goTo(CLOSE_STACK, REACH, 80);
+  waitForLift();
+  grab();
+  liftTo(9);
+  wait(200, msec);
+  scoreOn(GOAL, REACH, 2);
+}
+
+static void startRoute(double whichSide)
+{
+  side = whichSide;
+  at.fwd = HALF_LENGTH;
+  at.right = START_RIGHT * whichSide;
+
+  while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
+  Gyro.setHeading(0, rotationUnits::deg);
+  runTime.reset();
+
+  chainbar.setStopping(hold);
+  chainbar.setMaxTorque(100, percentUnits::pct);
+  arm(ARM_FRONT, false);
+  liftL.setStopping(hold);
+  liftR.setStopping(hold);
+  zeroLift();
+}
+
+// ======================= MATCH ROUTES =======================
+// Start: back touching the middle of the toggle, preload yellow half up. Heading 0 = facing the field.
+// auton1 and auton2 use the same two stacks, so two alliance partners can't both run them.
+// Goal on the robot's right
+void auton1()
+{
+  startRoute(1);
+  buildGoal(11);
+  drive(-60, 6, Gyro.heading(degrees)); // let go of the stack before driver control
+  printf("auton1 done at %.1f s\n", runTime.time(seconds));
+}
+
+// Mirror image: goal on the robot's left
+void auton2()
+{
+  startRoute(-1);
+  buildGoal(11);
+  drive(-60, 6, Gyro.heading(degrees));
+  printf("auton2 done at %.1f s\n", runTime.time(seconds));
+}
+
+// ======================= PROGRAMMING SKILLS =======================
+// Full plan: 5 pins on GOAL + 5 on GOAL_2, all showing yellow (100), + 8 parked = 108.
+// At the simulated lift and drive speeds only 5 + 3 fit safely = 88.
+// It starts new loader cycles until LAST_CYCLE, then always sets the second toggle and parks.
+// Start: same place as auton1 (left wall, red station side), preload yellow half up.
+// Loader: the one on the robot's right. Load one item per visit, in this order:
+//   1, 2       cup gray side up with a pin standing in it, yellow half up  -> GOAL
+//   3          a pin on its own, yellow half up                            -> GOAL_2
+//   4 onwards  same as 1                                                   -> GOAL_2
+const double LAST_CYCLE = 45; // s. No new loader cycle after this. 47 fits one more pin but finishes at about 60 s
+
+static const Spot LINE_UP = {GOAL.fwd, LOADER_RIGHT}; // in front of the loader, straight across from GOAL
+
+// One trip: back up to LINE_UP, grab from the loader, put it on a goal.
+// from: the goal it just scored on. pin: which pin of that goal's stack this is, 1 to 5. Lift heights are the ones from the old routes.
+static void loaderCycle(Spot from, Spot goal, int pin)
+{
+  drive(-100, distTo(LINE_UP), headingTo(from)); // every goal is approached straight from LINE_UP
+  // Arm and lift get ready for the loader while it turns
+  arm(ARM_LOADER, false);
+  liftToFloor();
+  turnTo(180);
+  drive(80, at.fwd - HALF_LENGTH - 1.5, 180);
+  waitForLift();
+  while(chainbar.isSpinning()) wait(10, msec);
+  MoveTimePID(DrivePara, 50, 0.25, 0.1, 180, false);
+  at.fwd = HALF_LENGTH; // against the wall
+  grab();
+
+  bool high = pin >= 4;
+  const double carry[] = {3, 5, 9, 4, 7.5};
+  const double lower[] = {3.5, 4, 2, 3, 4};
+  arm(high ? ARM_HIGH : ARM_FRONT, false);
+  liftTo(carry[pin - 1]);
+  drive(-100, LINE_UP.fwd - at.fwd, 180);
+  turnTo(headingTo(goal));
+  while(chainbar.isSpinning()) wait(10, msec);
+  scoreOn(goal, high ? REACH_HIGH : REACH, lower[pin - 1]);
+  if(high) liftPID(100, 2, 300);
+}
+
+static void progSkills()
+{
+  startRoute(1);
+  buildGoal(60);
+  drive(-100, 7, Gyro.heading(degrees));
+  liftToFloor();
+  goTo(LINE_UP, 0, 100);
+
+  Spot from = GOAL; // goal it last scored on
+  for(int i = 0; i < 7 && runTime.time(seconds) < LAST_CYCLE; i++)
+  {
+    Spot goal = i < 2 ? GOAL : GOAL_2;
+    int pin = i < 2 ? 4 + i : i - 1; // GOAL already has 3 pins
+    loaderCycle(from, goal, pin);
+    from = goal;
+  }
+
+  // Second toggle: around GOAL_2, then back into the wall
+  drive(-100, 8, Gyro.heading(degrees));
+  arm(ARM_FRONT, false);
+  liftToFloor();
+  goTo({MID - 1.5*G, 1.3*G}, 0, 100);
+  goTo({MID, 1.5*G}, 0, 100);
+  turnTo(270);
+  drive(-100, MID - HALF_LENGTH - 1 - at.right, 270);
+  MoveTimePID(DrivePara, -40, 0.3, 0.1, 270, false);
+  at.right = MID - HALF_LENGTH;
+  Toggle.spinFor(TOGGLE_TURN, rotationUnits::deg, 100, velocityUnits::pct, true);
+
+  // Park: straight ahead until the front is well inside the midfield
+  drive(100, at.right - G, 270);
+  printf("skills done at %.1f s\n", runTime.time(seconds));
+}
+
+// auton3 was an empty test slot, so it now runs programming skills
+void auton3()
+{
+  progSkills();
+}
+
+void auton4(){
+    // PIDDataSet DrivePara = {0.3, 0.1, 0};
+    // PIDDataSet TurnPara = {2.116, 0.1, 0.175};
+
+    // while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
+    // Gyro.setHeading(180, rotationUnits::deg);
+
+    // chainbar.setStopping(hold);
+    // chainbar.setMaxTorque(100, percentUnits::pct);
+    // chainbar.setVelocity(100, velocityUnits::pct);
+
+    // liftL.setStopping(hold);
+    // liftR.setStopping(hold);
+
+    // Toggle.spinFor(360, rotationUnits::deg, 100, velocityUnits::pct, true);
+
+    // // PRELOAD
+
+    // MoveEncoderPID(DrivePara, 100, 12, 0.1, 0, false);
+    // MoveEncoderPID(DrivePara, 40, 6, 0.1, 0, true);
+
+    // liftPID(100, 3, 500);
+
+    // wait(50, msec);
+
+    // TurnMaxTimePID(TurnPara, 90, 0.5, true);
+
+    // wait(50,msec);
+
+    // MoveTimePID(DrivePara, 50, 0.6, 0.1, 90, false);
+
+    // wait(250,msec);
+
+    // // Gyro.setHeading(90, rotationUnits::deg);
+
+    // liftPID(50, -3.5, 500);
+
+    // Claw.set(true);
+
+    // // FAR STACK 
+
+    // wait(50,msec);
+
+    // liftPID(100, -1, 100);
+
+    // // MoveEncoderPID(DrivePara, -85, 20.5, 0.1, 90, true);
+
+    // MoveEncoderPID(DrivePara, -85, 13.5, 0.1, 90, false);
+    // MoveEncoderPID(DrivePara, -35, 3.5, 0.1, 90, true);
+
+    // wait(50,msec);
+
+    // TurnMaxTimePID(TurnPara, 47.7, 1, true);
+
+    // wait(50,msec);
+
+    // MoveEncoderPID(DrivePara, 65, 29.5, 0.1, 47.7, false);
+
+    // wait(125,msec);
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, 65, 0.17, 0.1, 47.7, false);
+
+    // wait(100,msec);
+
+    // liftPID(100, 5, 500);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 60, 0.65, 0.1, 180, false);
+
+    // wait(200,msec);
+
+    // liftPID(65, -4);
+
+    // wait(50,msec); //
+
+    // Claw.set(true);
+
+    // wait(50,msec);
+
+    // TurnMaxTimePID(TurnPara,180, 0.2, true);
+
+    // Gyro.setHeading(180, rotationUnits::deg);
+
+    // MoveEncoderPID(DrivePara, -85, 15, 0.1, 180, false);
+    // MoveEncoderPID(DrivePara, -35, 5, 0.1, 180, true);
+
+    // liftPID(100, -4, 500);
+
+    // wait(50,msec);
+
+    // TurnMaxTimePID(TurnPara, 135, 0.5, true);
+
+    // MoveEncoderPID(DrivePara, 270, 11.5, 0.1, 135, false);
+
+    // wait(500,msec);
+
+    // Claw.set(false);
+
+    // liftPID(100, 9);
+
+
+
+    // wait(150,msec);
+
+    // TurnMaxTimePID(TurnPara, 270, 0.5, true);
+
+    // wait(100,msec);
+
+    // MoveTimePID(DrivePara, 65, 0.5, 0.1, 270, false);
+
+    // wait(50,msec);
+
+    // Gyro.setHeading(270, rotationUnits::deg);
+
+    // wait(50,msec);
+
+    // liftPID(100, -2);
+
+    // wait(50,msec);
+
+    // Claw.set(true);
+
+    // wait(50,msec);
+
+    //yes
+
+    // MoveEncoderPID(DrivePara, -85, 10, 0.1, 270, true);
+    // MoveTimePID(DrivePara, -65, 0.5, 0.1, 270, false);
+
+    // wait(50,msec);
+
+    // Gyro.setHeading(270, rotationUnits::deg);
+
+    // wait(500,msec);
+    
+    // MoveEncoderPID(DrivePara, 85, 4, 0.1, 270, true);
+
+    // liftPID(100, -8);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 65, 0.7, 0.1, 180, false);
+
+    // wait(50,msec);
+
+
+
+    // // MATCHLOAD
+
+    // Claw.set(false);
+
+    // matchloadCycleClose(2, 3.5, 4);
+
+    // wait (100,msec);
+
+
+
+
+    // liftPID(100, -5, 250);
+
+    // while (Gyro.isCalibrating()) wait(20, msec); // setHeading is lost if called during calibration
+    // Gyro.setHeading(180, rotationUnits::deg);
+
+
+
+
+    // matchLoadCycleFar(3, 3, 2);
+
+    // MoveEncoderPID(DrivePara, -100, 11, 0.1, 180, true);
+
+    // wait(100,msec);
+
+    // liftPID(100,4, 1000);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 270, 0.5, true);
+
+    // wait(100,msec);
+
+    // chainbar.spinToPosition(-270, rotationUnits::deg, true);
+
+    // wait(100,msec);
+
+    // MoveTimePID(DrivePara, 50, 2, 0.1, 270, true);
+
+    // wait(50,msec);
+
+    // liftPID(100, -2, 250);
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, -85, 36, 0.3, 270, true);
+
+    // liftPID(100, -4, 500);
+
+    // chainbar.spinToPosition(-10, rotationUnits::deg, false);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 65, 1, 0.1, 180, false);
+
+    // // LOOP 2
+
+    // MoveEncoderPID(DrivePara, -100, 11, 0.1, 180, true);
+
+    // wait(100,msec);
+
+    // liftPID(100,7, 1000);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 270, 0.5, true);
+
+    // wait(100,msec);
+
+    // chainbar.spinToPosition(-270, rotationUnits::deg, true);
+
+    // wait(100,msec);
+
+    // MoveTimePID(DrivePara, 50, 2, 0.1, 270, true);
+
+    // wait(50,msec);
+
+    // liftPID(100, -2, 250);
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, -85, 36, 0.3, 270, true);
+
+    // liftPID(100, -6, 500);
+
+    // chainbar.spinToPosition(-10, rotationUnits::deg, false);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 65, 1, 0.1, 180, false);
+
+    // // LOOP 3
+
+    // MoveEncoderPID(DrivePara, -100, 11, 0.1, 180, true);
+
+    // wait(100,msec);
+
+    // liftPID(100,10, 1000);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 270, 0.5, true);
+
+    // wait(100,msec);
+
+    // chainbar.spinToPosition(-270, rotationUnits::deg, true);
+
+    // wait(100,msec);
+
+    // MoveTimePID(DrivePara, 50, 2, 0.1, 270, true);
+
+    // wait(50,msec);
+
+    // liftPID(100, -2, 250);
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, -85, 36, 0.3, 270, true);
+
+    // liftPID(100, -8, 500);
+
+    // chainbar.spinToPosition(-10, rotationUnits::deg, false);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 65, 1, 0.1, 180, false);
+
+    // FAR SIDE LOOP 1 /////////////////////////////
+
+
+    // Claw.set(false);
+
+    // MoveEncoderPID(DrivePara, -100, 30, 0.1, 180, true);
+
+    // liftPID(100, 3);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 305, 0.5, true);
+
+    // MoveTimePID(DrivePara, 100, 0.5, 0.1, 355, false);
+
+    // liftPID(100,-3);
+
+    // wait(100,msec);
+
+    // Claw.set(true);
+
+    // MoveEncoderPID(DrivePara, -50, 6, 0.1, 305, true);
+
+    // wait(100,msec);
+
+    // TurnMaxTimePID(TurnPara, 180, 0.5, true);
+
+    // MoveTimePID(DrivePara, 75, 1.25, 0.3, 180, true);
+    
+
+
+    
+
+
+
+
+
+
+
+
+}
